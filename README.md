@@ -13,6 +13,27 @@
 4. 一次查询在单个 SQLite 快照事务内完成，**只使用同一份已提交状态**（响应带 `state_version`）；
 5. 查询路径只读、不写入；写入事务失败整体回滚，**已提交数据照常供数**。
 
+### 读框与归页缓存（本次新增）
+
+两个查询接口 `current-pages` 与 `pending-reocr` **复用同一份读框与归页结果**：
+
+- 框在读取时一次性**还原为原图坐标并按图缓存**；改缝后重新归页直接复用这些原图框，
+  只重新执行按新缝的**归页+换算**，不重复读框、不重复还原；
+- 缓存框数有**可配置总上限** `OCR_BOX_CACHE_MAX_BOXES`（默认 50000，设 `0` 关闭）；
+  单图框数超过上限时**不缓存、每次完整重读/换算，但仍完整出数**；多图超容量按 LRU 淘汰；
+- 一张图查过之后**只回传一页**（复扫整页替换/迟到页）且缓存容得下整图时，重查
+  **只从 SQLite 取回变化页的框**，其余页复用缓存（partial hit）；
+- 同版本再查（含两个接口互相切换）为 full hit：**零 SQLite 读框、零重复换算**，
+  连装配好的现行两页视图也按 `state_version` 绑定复用；
+- 缓存项绑定 `state_version`：任何写入推进版本后，旧缓存自动走重建/增量合并，
+  一次查询装配所用数据始终来自该次查询的同一个 SQLite 快照事务。
+
+观测端点（只读，不写入）：`GET /api/_internal/box-cache/stats` 返回
+`sqlite_box_reads`（实际读框行数）、`restorations`（还原次数）、`conversions`
+（归页换算次数）、`full_hits/partial_hits/seam_reassign_hits/misses`、
+`cached_images/cached_boxes_total/max_boxes` 等自测计数；另有
+`POST .../reset-stats`、`POST .../clear`。
+
 ---
 
 ## 目录结构
@@ -23,12 +44,14 @@
 │   ├── main.py        # FastAPI 路由、异常处理、应用工厂 create_app
 │   ├── schemas.py      # Pydantic 请求模型与坐标校验
 │   ├── service.py      # 领域逻辑：改缝、留存、坐标流水线、现行两页装配
-│   └── db.py           # SQLite schema、事务/快照上下文、state_version
+│   ├── cache.py        # 读框/归页缓存 BoxCache：原图框缓存、总上限、LRU、命中计数
+│   └── db.py           # SQLite schema、事务/快照上下文、state_version、挂载 BoxCache
 ├── scripts/
 │   ├── demo.sh         # curl 版演示请求序列（改缝 / 一页复扫 / 旧结果迟到…）
 │   ├── demo.py         # 仅标准库的端到端演示，含 52 项断言（可在容器内运行）
+│   ├── selftest_cache.py # 缓存自测：实测读框/还原/换算次数（56 项断言）
 │   └── run_local.py    # 本地无 Docker 启动器
-├── tests/              # pytest：核心流程、规则/容错/并发、交付物核对（16 项）
+├── tests/              # pytest：核心流程、规则/容错/并发、缓存专项、交付物核对（27 项）
 ├── docs/
 │   ├── openapi.json            # 导出的 OpenAPI 3 文档
 │   └── example-current-pages.json  # 中间态（仅左页复扫）真实查询响应样例
@@ -111,6 +134,9 @@ python scripts/run_local.py          # 等价于 uvicorn app.main:app --host 0.0
 | POST | `/api/crop-versions` | 登记裁页版号 `{crop_version,image_id,seam_x,kind?}`；重复且一致幂等 200，冲突 409 |
 | POST | `/api/ocr-results` | 接收 OCR：`{crop_version,side:"left"|"right",text,boxes:[{seq?,text?,x1,y1,x2,y2}]}` |
 | GET | `/api/ocr-results?image_id=&crop_version=` | 查询已留存 OCR 页（含全部框） |
+| GET | `/api/_internal/box-cache/stats` | 读框缓存观测：命中分类、实际读框/还原/换算次数、容量（自测用） |
+| POST | `/api/_internal/box-cache/reset-stats` | 清零缓存自测计数器（不清缓存框） |
+| POST | `/api/_internal/box-cache/clear` | 清空读框缓存（下次查询整图重读） |
 
 `POST /api/ocr-results` 的裁版几何有两种提供方式：
 
@@ -187,6 +213,10 @@ SQLite 表：`images`、`seam_changes`（`image_id` 主键即每图至多一条�
 - **写入失败照旧供数**：`GET current-pages` 等读接口不产生任何写操作；
   即使写入路径故障（见测试 `test_write_failure_still_serves_committed_data`），
   已提交数据仍正常返回。
+- **读框缓存一致性**：缓存是进程内只读加速层（`app/cache.py` 的 `BoxCache`），
+  不参与任何写事务。缓存项按 `state_version` 绑定，读快照事务内先比对版本：
+  版本未变才整项复用（full hit），版本变化则按同事务数据重建（seam reassign /
+  partial / miss），因此缓存不会让一次查询读到跨版本的拼接状态。
 
 ## 测试
 
@@ -198,15 +228,27 @@ python scripts/demo.py
 bash scripts/demo.sh
 ```
 
-当前 **16 项测试全部通过**，覆盖：核心剧情全链路与精确坐标断言、空复扫计数、
+当前 **27 项测试全部通过**，覆盖：核心剧情全链路与精确坐标断言、空复扫计数、
 改缝一次/冲突/越界、框校验与裁页范围、重复回传整页替换、未知裁版几何补登、
 写入故障后仍供数、写事务回滚、6 写 + 4 读并发、坐标边界语义、
-Docker Compose/Dockerfile/演示脚本交付物核对。
+**读框缓存（full/partial/seam-reassign 命中、超上限完整出数、LRU、并发自洽、
+有/无缓存结果等价，11 项）**、Docker Compose/Dockerfile/演示脚本交付物核对。
+
+另附针对运行实例的缓存自测脚本 `scripts/selftest_cache.py`（纯标准库，56 项断言）：
+
+```bash
+python scripts/run_local.py &        # 或 docker compose up --build -d
+python scripts/selftest_cache.py     # 实测读框/还原/换算次数与各命中路径
+```
 
 ## 环境变量
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `DB_PATH` | `data/newspaper.db`（容器内 `/data/newspaper.db`） | SQLite 数据库文件路径 |
+| `OCR_BOX_CACHE_MAX_BOXES` | `50000`（容器内同值，可经 compose 覆盖） | 读框缓存的**框数总上限**（全库缓存项合计）；`0` 关闭缓存；超上限的图不缓存但完整出数 |
 | `HOST` / `PORT`（仅 `scripts/run_local.py`） | `0.0.0.0` / `8000` | 本地启动监听 |
-| `BASE_URL`（演示脚本） | `http://127.0.0.1:8000` | demo 请求目标 |
+| `BASE_URL`（演示脚本） | `http://127.0.0.1:8000` | demo/selftest 请求目标 |
+
+> Compose 支持 `OCR_BOX_CACHE_MAX_BOXES=10000 docker compose up --build -d`
+> 这样在宿主机覆盖容器内上限，无需改镜像。

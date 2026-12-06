@@ -1,0 +1,64 @@
+==============================================================================
+读框缓存自测  BASE_URL=http://127.0.0.1:8000  RUN_ID=1206013741-1595
+==============================================================================
+    ✅ GET /healthz -> HTTP 200（实际 200）
+    ✅ GET /api/_internal/box-cache/stats -> HTTP 200（实际 200）
+    ✅ GET /api/images/cache-selftest-1206013741-1595/current-pages -> HTTP 200（实际 200）
+    ✅ GET /api/_internal/box-cache/stats -> HTTP 200（实际 200）
+    ✅ 首次查询实际读框 3 个
+    ✅ 首次查询还原 3 次（读框即还原）
+    ✅ 首次查询归页换算 3 次（实际 3）
+    ✅ 首次查询不是缓存命中
+    ✅ GET /api/images/cache-selftest-1206013741-1595/current-pages -> HTTP 200（实际 200）
+    ✅ GET /api/_internal/box-cache/stats -> HTTP 200（实际 200）
+    ✅ 第二次现行两页查询为 full hit
+    ✅ full hit 零 SQLite 读框
+    ✅ full hit 零新增归页换算
+    ✅ 两次查询同一 state_version
+    ✅ GET /api/images/cache-selftest-1206013741-1595/pending-reocr -> HTTP 200（实际 200）
+    ✅ GET /api/_internal/box-cache/stats -> HTTP 200（实际 200）
+    ✅ 待重识别端点同样 full hit
+    ✅ 两个接口复用读框结果
+    ✅ 两接口覆盖状态一致
+    ✅ 两接口待重识别框一致
+    ✅ GET /api/images/cache-selftest-1206013741-1595/current-pages -> HTTP 200（实际 200）
+    ✅ GET /api/_internal/box-cache/stats -> HTTP 200（实际 200）
+    ✅ 一页回传后查询为 partial hit
+    ✅ partial hit 仅从 SQLite 重读变化页的 1 个框
+    ✅ partial hit 只换算重读回来的 1 个框，未变化页复用旧归页结果
+    ✅ 左页整页替换为复扫结果
+    ✅ 复扫框完全替换初次左框
+    ✅ 复扫覆盖仅左页为真
+    ✅ 右页沿用缓存旧框换算结果（缝右窄栏）
+    ✅ GET /api/images/cache-selftest-1206013741-1595/current-pages -> HTTP 200（实际 200）
+    ✅ GET /api/_internal/box-cache/stats -> HTTP 200（实际 200）
+    ✅ 迟到一页回传仍只重读该页 1 框
+    ✅ 迟到旧右框还原后按现行缝换算 (70..320)
+    ✅ 写入推进 state_version
+    ✅ 同一次查询内待重识别队列自洽
+    ✅ GET /api/images/cache-selftest-1206013741-1595/current-pages -> HTTP 200（实际 200）
+    ✅ 空复扫也算整页替换
+    ✅ 两页复扫到齐
+    ✅ 两页到齐后待重识别队列清空
+    ✅ GET /api/_internal/box-cache/stats -> HTTP 200（实际 200）
+    ✅ GET /api/images/cache-selftest-1206013741-1595/current-pages -> HTTP 200（实际 200）
+    ✅ GET /api/images/cache-selftest-1206013741-1595/pending-reocr -> HTTP 200（实际 200）
+    ✅ GET /api/_internal/box-cache/stats -> HTTP 200（实际 200）
+    ✅ 稳定态连续两查询零读框
+    ✅ 缓存中保留整图原图框（cached_boxes_total=26）
+    ✅ 缓存总上限可配置且生效（max_boxes=50000）
+    ✅ GET /api/images/cache-seam-1206013741-1595/current-pages -> HTTP 200（实际 200）
+    ✅ GET /api/_internal/box-cache/stats -> HTTP 200（实际 200）
+    ✅ GET /api/images/cache-seam-1206013741-1595/current-pages -> HTTP 200（实际 200）
+    ✅ GET /api/_internal/box-cache/stats -> HTTP 200（实际 200）
+    ✅ 改缝后查询命中『原图框重新归页』路径
+    ✅ 改缝重归页零 SQLite 读框
+    ✅ 改缝重归页不重复还原
+    ✅ 改缝后 2 个框按新缝各换算一次
+    ✅ 缓存原图框按新缝归右页换算 (5..18)
+    ✅ 缓存原图框按新缝重新判定跨缝队列
+
+==============================================================================
+    ✅ GET /api/_internal/box-cache/stats -> HTTP 200（实际 200）
+最终缓存观测：{"full_hits": 4, "partial_hits": 3, "seam_reassign_hits": 1, "misses": 2, "oversize_uncached": 0, "evictions": 0, "sqlite_box_reads": 7, "restorations": 7, "conversions": 9, "cached_images": 8, "cached_boxes_total": 28, "max_boxes": 50000}
+🎉 缓存自测全部通过：57 项断言成功。

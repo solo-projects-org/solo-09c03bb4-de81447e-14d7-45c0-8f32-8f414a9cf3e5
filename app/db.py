@@ -19,6 +19,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+from .cache import BoxCache  # noqa: E402  # cache.py 不依赖 service/db，无循环导入
+
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
@@ -89,13 +91,22 @@ CREATE INDEX IF NOT EXISTS idx_ocr_boxes_page ON ocr_boxes(ocr_page_id);
 
 
 class Database:
-    """SQLite 数据库句柄，路径可通过环境变量 ``DB_PATH`` 配置。"""
+    """SQLite 数据库句柄，路径可通过环境变量 ``DB_PATH`` 配置。
 
-    def __init__(self, path: str | Path = "data/newspaper.db") -> None:
+    同时持有一个进程内 :class:`BoxCache`（``self.box_cache``）：两个只读查询
+    接口共用同一份读框/归页结果；框数总上限由环境变量
+    ``OCR_BOX_CACHE_MAX_BOXES`` 配置（默认见 ``cache.DEFAULT_MAX_CACHED_BOXES``）。
+    缓存不参与任何写事务，查询路径仍然零写入。
+    """
+
+    def __init__(
+        self, path: str | Path = "data/newspaper.db", box_cache_max: int | None = None
+    ) -> None:
         self.path = str(path)
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._schema_lock = threading.Lock()
+        self.box_cache = BoxCache(max_boxes=box_cache_max)
         self.init_schema()
 
     def connect(self) -> sqlite3.Connection:

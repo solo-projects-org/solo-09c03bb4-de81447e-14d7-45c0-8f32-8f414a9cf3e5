@@ -2,7 +2,8 @@
 
 核心坐标流水线（查询现行两页时）
 ================================
-1. 所有 OCR 框先按其裁页版号的切页缝位与左右页偏移**还原到原图坐标**；
+1. 所有 OCR 框先按其裁页版号的切页缝位与左右页偏移**还原到原图坐标**
+   （读框路径 ``app.cache`` 只还原一次，结果按图缓存）；
 2. 再用**现行页缝**把还原后的框归到现行左页 / 现行右页；
 3. 归页后换算成**现行页内像素坐标**（右页减去现行缝 x）；
 4. 跨越现行缝的旧框无法可靠归页，进入 ``pending_reocr`` 单列待重识别；
@@ -10,7 +11,9 @@
    （空文本 + 空框也算一次有效复扫）；
 6. 只有左右两页都收到复扫，跨缝旧框队列才清空。
 
-所有读取在单个 SQLite 快照事务内完成，保证一次查询只使用同一份已提交状态。
+两个查询接口（``current-pages`` / ``pending-reocr``）共用
+``Database.box_cache`` 的同一份读框与归页结果；缓存绑定 ``state_version``，
+每次查询仍在单个 SQLite 快照事务内完成，只使用同一份已提交状态。
 """
 
 from __future__ import annotations
@@ -506,7 +509,13 @@ def _served_box(
     }
 
 
-def _load_snapshot(conn: sqlite3.Connection, image_id: str) -> dict[str, Any]:
+def _load_snapshot_uncached(conn: sqlite3.Connection, image_id: str) -> dict[str, Any]:
+    """无缓存兜底：整图重读全部页与框，并把框一次性还原为原图坐标。
+
+    输出口径与 :class:`app.cache.BoxCache` 完全一致：``boxes`` 为原图坐标框，
+    ``source_boxes_local`` 为源裁页页内框（装配审计字段用），
+    因此 :func:`build_current_view` 只有一种框坐标口径需要处理。
+    """
     img = conn.execute("SELECT * FROM images WHERE image_id = ?", (image_id,)).fetchone()
     if img is None:
         raise ApiError(404, "IMAGE_NOT_FOUND", f"未找到原图 {image_id}")
@@ -523,17 +532,31 @@ def _load_snapshot(conn: sqlite3.Connection, image_id: str) -> dict[str, Any]:
     pages: list[dict[str, Any]] = []
     for p in page_rows:
         d = dict(p)
-        d["boxes"] = [
+        local_boxes = [
             dict(b)
             for b in conn.execute(
                 "SELECT seq, text, x1, y1, x2, y2 FROM ocr_boxes "
                 "WHERE ocr_page_id = ? ORDER BY seq, id", (p["id"],)
             ).fetchall()
         ]
+        d["source_boxes_local"] = local_boxes
+        d["boxes"] = [
+            {"seq": b["seq"], "text": b.get("text") or "", **restore_to_original(b, d)}
+            for b in local_boxes
+        ]
         pages.append(d)
     version = db_current_version(conn)
     return {"image": dict(img), "change": dict(change) if change else None,
             "pages": pages, "state_version": version}
+
+
+def _load_snapshot(
+    conn: sqlite3.Connection, image_id: str, cache: Any | None = None
+) -> dict[str, Any]:
+    """读取一份已提交快照；有缓存时走共享读框缓存，否则整图重读。"""
+    if cache is None:
+        return _load_snapshot_uncached(conn, image_id)
+    return cache.get_snapshot(conn, image_id)
 
 
 def db_current_version(conn: sqlite3.Connection) -> int:
@@ -543,14 +566,50 @@ def db_current_version(conn: sqlite3.Connection) -> int:
     return int(row["v"]) if row else 0
 
 
-def build_current_view(snap: dict[str, Any]) -> dict[str, Any]:
-    """纯函数：由一份已提交快照装配现行两页视图。"""
+def _assign_box(
+    restored: dict[str, int],
+    seam: int,
+    page_id: int,
+    seq: Any,
+    cache: Any | None,
+    assign_ctx: Any | None,
+) -> tuple[str, dict[str, int] | None]:
+    """归页+换算的统一入口：优先复用缓存的上次归页结果，否则现场换算并计数。
+
+    partial hit 时未变化页的框命中 ``assign_ctx`` 复用表 -> 零换算；
+    变化页/冷启动/改缝路径复用表为空或不含该键 -> 现场 ``assign_and_convert``，
+    计入一次换算，并把结果回收到 ``assign_ctx`` 供下一轮 partial hit 复用。
+    """
+    if assign_ctx is not None:
+        cached_assignment = assign_ctx.get(page_id, seq)
+        if cached_assignment is not None:
+            bucket, current_box = cached_assignment
+            assign_ctx.remember(page_id, seq, bucket, current_box)
+            return bucket, current_box
+    bucket, current_box = assign_and_convert(restored, seam)
+    if cache is not None:
+        cache.record_conversion()
+    if assign_ctx is not None:
+        assign_ctx.remember(page_id, seq, bucket, current_box)
+    return bucket, current_box
+
+
+def build_current_view(snap: dict[str, Any], cache: Any | None = None) -> dict[str, Any]:
+    """纯函数：由一份已提交快照装配现行两页视图。
+
+    快照中的 ``boxes`` 统一为**原图坐标框**（读框时已完成一次还原，
+    改缝后重查直接复用，不再重复还原）；本函数只负责按现行缝
+    **归页 + 换算成现行页内坐标**。partial hit 下未变化页的归页结果从
+    ``snap["__assignments__"]`` 复用（零换算），其余框现场换算并计入
+    ``cache.stats``，供自测核对"实际读框、换算次数"。
+    """
     img = snap["image"]
     width, height = int(img["width"]), int(img["height"])
     seam = int(img["seam_x"])
     initial_seam = int(img["initial_seam_x"])
     seam_changed = snap["change"] is not None
     pages = snap["pages"]
+    assign_ctx = snap.get("__assignments__")
 
     # 现行缝位同帧的回传行：按提交状态版本/行 id 取每页最新一条。
     current_frame: dict[str, dict[str, Any]] = {}
@@ -566,22 +625,38 @@ def build_current_view(snap: dict[str, Any]) -> dict[str, Any]:
     pending: list[dict[str, Any]] = []
     cross_all: list[dict[str, Any]] = []
 
-    # 旧世代（裁页缝 != 现行缝）的框：还原 -> 归页 -> 换算。
+    # 旧世代（裁页缝 != 现行缝）的框：缓存中已是原图坐标，只需归页 -> 换算，
+    # 读框/还原在缓存命中时不会重复执行。
     legacy_rows = [r for r in pages if int(r["crop_seam_x"]) != seam]
     for row in legacy_rows:
+        local_by_seq = {int(b["seq"]): b for b in row.get("source_boxes_local", [])}
         for box in row["boxes"]:
-            restored = restore_to_original(box, row)
-            bucket, cur_box = assign_and_convert(restored, seam)
+            restored = {k: int(box[k]) for k in ("x1", "y1", "x2", "y2")}
+            bucket, cur_box = _assign_box(
+                restored, seam, int(row["id"]), box["seq"], cache, assign_ctx
+            )
             if bucket == "cross":
+                local_box = local_by_seq.get(int(box["seq"]))
+                if local_box is None:
+                    # 兜底：由原图框按源裁页缝位反推页内框。
+                    offset = 0 if row["side"] == LEFT else int(row["crop_seam_x"])
+                    source_local = {
+                        "x1": restored["x1"] - offset,
+                        "y1": restored["y1"],
+                        "x2": restored["x2"] - offset,
+                        "y2": restored["y2"],
+                    }
+                else:
+                    source_local = {
+                        "x1": int(local_box["x1"]), "y1": int(local_box["y1"]),
+                        "x2": int(local_box["x2"]), "y2": int(local_box["y2"]),
+                    }
                 item = {
                     "reason": "box_crosses_current_seam",
                     "current_seam_x": seam,
                     "text": box.get("text") or "",
                     "restored_original_box": restored,
-                    "source_page_local_box": {
-                        "x1": int(box["x1"]), "y1": int(box["y1"]),
-                        "x2": int(box["x2"]), "y2": int(box["y2"]),
-                    },
+                    "source_page_local_box": source_local,
                     "source": {
                         "crop_version": row["crop_version"],
                         "source_side": row["side"],
@@ -625,18 +700,22 @@ def build_current_view(snap: dict[str, Any]) -> dict[str, Any]:
         return out_boxes, sorted(contributors), legacy_texts
 
     def _authoritative_view(side: str, row: dict[str, Any], is_rescan: bool) -> dict[str, Any]:
-        # 复扫/登记缝整页结果同样走一遍统一变换（同缝时坐标恒等），保证口径一致。
+        # 复扫/登记缝整页结果同样走统一归页换算（同缝时坐标恒等），保证口径一致。
+        # row["boxes"] 已是原图坐标框，这里不做第二次还原。
         raw = reading_order(row["boxes"])
         out_boxes = []
-        for seq, box in enumerate(raw):
-            restored = restore_to_original(box, row)
-            bucket, cur = assign_and_convert(restored, seam)
+        for box in raw:
+            restored = {k: int(box[k]) for k in ("x1", "y1", "x2", "y2")}
+            bucket, cur = _assign_box(
+                restored, seam, int(row["id"]), box["seq"], cache, assign_ctx
+            )
             if bucket == "cross" or cur is None:
                 # 按裁页范围校验后不可能发生；防御性地不放进页面框。
                 continue
             out_boxes.append(
                 _served_box(box, cur, restored, row,
-                            "rescan_callback" if is_rescan else "initial_ocr", seq)
+                            "rescan_callback" if is_rescan else "initial_ocr",
+                            len(out_boxes))
             )
         is_empty = (row["text"].strip() == "" and len(row["boxes"]) == 0)
         if is_rescan:
@@ -720,7 +799,6 @@ def build_current_view(snap: dict[str, Any]) -> dict[str, Any]:
     return {
         "image_id": img["image_id"],
         "state_version": snap["state_version"],
-        "snapshot_at": now_iso(),
         "image": {
             "image_id": img["image_id"],
             "title": img["title"],
@@ -754,16 +832,42 @@ def build_current_view(snap: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def get_current_pages(db: Database, image_id: str) -> dict[str, Any]:
-    """查询现行两页：单个只读快照事务 + 纯函数装配。"""
+def get_current_pages(
+    db: Database, image_id: str, cache: Any | None = None
+) -> dict[str, Any]:
+    """查询现行两页：单个只读快照事务 + 纯函数装配。
+
+    ``cache`` 为共享读框缓存（``db.box_cache``）；两个查询接口传入同一个实例，
+    复用读框与归页结果。缓存只在快照事务内读取，不产生任何写入。
+    """
+    box_cache = db.box_cache if cache is None and hasattr(db, "box_cache") else cache
     with db.read_tx() as conn:
-        snap = _load_snapshot(conn, image_id)
-        view = build_current_view(snap)
+        snap = _load_snapshot(conn, image_id, box_cache)
+        if isinstance(snap, dict) and "__cached_view__" in snap:
+            # 同版本 full hit：连归页/装配结果一起复用，零读框、零换算。
+            view = dict(snap["__cached_view__"])
+            view["snapshot_at"] = now_iso()
+            return view
+        view = build_current_view(snap, box_cache)
+    view["snapshot_at"] = now_iso()
+    if box_cache is not None:
+        # 把逐框归页结果回写，供下一次 partial hit 的未变化页零换算复用；
+        # 视图与缓存项按 state_version 绑定；超上限未落缓存的图没有缓存项，
+        # 两个 store 内部取不到项即不生效，下一次查询仍整图重读、完整换算。
+        assign_ctx = snap.get("__assignments__")
+        if assign_ctx is not None:
+            box_cache.store_assignments(image_id, view["state_version"], assign_ctx.collected)
+        # 视图与缓存项按 state_version 绑定；超上限未落缓存的图没有缓存项，
+        # store_view 内部取不到项即不生效，下一次查询仍整图重读、完整换算。
+        box_cache.store_view(image_id, view["state_version"], view)
     return view
 
 
-def get_pending_reocr(db: Database, image_id: str) -> dict[str, Any]:
-    view = get_current_pages(db, image_id)
+def get_pending_reocr(
+    db: Database, image_id: str, cache: Any | None = None
+) -> dict[str, Any]:
+    box_cache = db.box_cache if cache is None and hasattr(db, "box_cache") else cache
+    view = get_current_pages(db, image_id, box_cache)
     return {
         "image_id": image_id,
         "state_version": view["state_version"],

@@ -13,6 +13,9 @@ services:
     container_name: newspaper-seam-api
     environment:
       DB_PATH: /data/newspaper.db
+      # OCR 框读缓存的框数总上限（全库缓存项合计）；0 表示关闭缓存。
+      # 超过上限的图不缓存，每次查询完整重读/换算，但仍完整出数。
+      OCR_BOX_CACHE_MAX_BOXES: "${OCR_BOX_CACHE_MAX_BOXES:-50000}"
       TZ: UTC
     ports:
       - "8000:8000"
@@ -39,6 +42,7 @@ services:
         condition: service_healthy
     environment:
       BASE_URL: http://api:8000
+      OCR_BOX_CACHE_MAX_BOXES: "${OCR_BOX_CACHE_MAX_BOXES:-50000}"
     command: ["python", "scripts/demo.py"]
     profiles: ["demo"]
     restart: "no"

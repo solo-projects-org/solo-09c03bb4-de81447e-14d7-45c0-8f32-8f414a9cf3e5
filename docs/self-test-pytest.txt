@@ -5,24 +5,36 @@ rootdir: /workspace
 configfile: pytest.ini
 testpaths: tests
 plugins: anyio-4.16.0
-collecting ... collected 16 items
+collecting ... collected 28 items
 
-tests/test_api_rules.py::test_health_and_root PASSED                     [  6%]
-tests/test_api_rules.py::test_image_registration_conflict_and_range PASSED [ 12%]
-tests/test_api_rules.py::test_seam_change_rules PASSED                   [ 18%]
-tests/test_api_rules.py::test_box_shape_validation PASSED                [ 25%]
-tests/test_api_rules.py::test_ocr_requires_geometry_for_unknown_crop PASSED [ 31%]
-tests/test_api_rules.py::test_box_out_of_crop_rejected PASSED            [ 37%]
-tests/test_api_rules.py::test_same_crop_side_redelivery_replaces PASSED  [ 43%]
-tests/test_api_rules.py::test_write_failure_still_serves_committed_data PASSED [ 50%]
-tests/test_api_rules.py::test_write_transaction_rolls_back_on_error PASSED [ 56%]
-tests/test_api_rules.py::test_concurrent_ingest_and_query PASSED         [ 62%]
-tests/test_api_rules.py::test_coordinate_boundary_semantics PASSED       [ 68%]
-tests/test_core_flow.py::test_full_seam_change_rescan_late_old_and_pending_queue PASSED [ 75%]
-tests/test_core_flow.py::test_empty_rescan_alone_marks_coverage PASSED   [ 81%]
-tests/test_delivery_artifacts.py::test_dockerfile_uses_fastapi_and_healthcheck PASSED [ 87%]
-tests/test_delivery_artifacts.py::test_compose_services_and_demo_profile PASSED [ 93%]
-tests/test_delivery_artifacts.py::test_demo_scripts_cover_required_requests PASSED [100%]
+tests/test_api_rules.py::test_health_and_root PASSED                     [  3%]
+tests/test_api_rules.py::test_image_registration_conflict_and_range PASSED [  7%]
+tests/test_api_rules.py::test_seam_change_rules PASSED                   [ 10%]
+tests/test_api_rules.py::test_box_shape_validation PASSED                [ 14%]
+tests/test_api_rules.py::test_ocr_requires_geometry_for_unknown_crop PASSED [ 17%]
+tests/test_api_rules.py::test_box_out_of_crop_rejected PASSED            [ 21%]
+tests/test_api_rules.py::test_same_crop_side_redelivery_replaces PASSED  [ 25%]
+tests/test_api_rules.py::test_write_failure_still_serves_committed_data PASSED [ 28%]
+tests/test_api_rules.py::test_write_transaction_rolls_back_on_error PASSED [ 32%]
+tests/test_api_rules.py::test_concurrent_ingest_and_query PASSED         [ 35%]
+tests/test_api_rules.py::test_coordinate_boundary_semantics PASSED       [ 39%]
+tests/test_box_cache.py::test_repeated_query_is_full_hit_with_zero_sqlite_box_reads PASSED [ 42%]
+tests/test_box_cache.py::test_two_query_endpoints_share_one_read_and_assignment PASSED [ 46%]
+tests/test_box_cache.py::test_seam_change_reassigns_cached_original_boxes_without_reread PASSED [ 50%]
+tests/test_box_cache.py::test_single_page_redelivery_only_rereads_changed_page PASSED [ 53%]
+tests/test_box_cache.py::test_oversize_image_is_never_cached_but_always_served_fully PASSED [ 57%]
+tests/test_box_cache.py::test_cap_zero_disables_cache_and_keeps_full_results PASSED [ 60%]
+tests/test_box_cache.py::test_lru_eviction_under_global_cap PASSED       [ 64%]
+tests/test_box_cache.py::test_interleaved_writes_queries_use_one_committed_snapshot PASSED [ 67%]
+tests/test_box_cache.py::test_write_failure_still_serves_and_cache_remains_usable PASSED [ 71%]
+tests/test_box_cache.py::test_uncached_fallback_matches_cached_output PASSED [ 75%]
+tests/test_box_cache.py::test_concurrent_writes_and_queries_keep_each_response_consistent PASSED [ 78%]
+tests/test_core_flow.py::test_full_seam_change_rescan_late_old_and_pending_queue PASSED [ 82%]
+tests/test_core_flow.py::test_empty_rescan_alone_marks_coverage PASSED   [ 85%]
+tests/test_delivery_artifacts.py::test_dockerfile_uses_fastapi_and_healthcheck PASSED [ 89%]
+tests/test_delivery_artifacts.py::test_compose_services_and_demo_profile PASSED [ 92%]
+tests/test_delivery_artifacts.py::test_demo_scripts_cover_required_requests PASSED [ 96%]
+tests/test_delivery_artifacts.py::test_cache_module_and_selftest_artifacts PASSED [100%]
 
 =============================== warnings summary ===============================
 ../tmp/venv/lib/python3.11/site-packages/starlette/testclient.py:40
@@ -30,4 +42,4 @@ tests/test_delivery_artifacts.py::test_demo_scripts_cover_required_requests PASS
     _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-======================== 16 passed, 1 warning in 0.98s =========================
+======================== 28 passed, 1 warning in 1.42s =========================

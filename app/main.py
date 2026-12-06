@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import __version__, service
+from .cache import CacheApiError
 from .db import Database
 from .schemas import CropVersionCreate, ImageCreate, OcrResultIn, SeamChangeIn
 
@@ -47,6 +48,14 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             content={"error": {"code": exc.code, "message": exc.message, "details": exc.details}},
         )
 
+    @app.exception_handler(CacheApiError)
+    async def _cache_api_error_handler(_: Request, exc: CacheApiError) -> JSONResponse:
+        # 缓存读快照抛出的领域异常与 service.ApiError 同构，返回统一错误体。
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": {"code": exc.code, "message": exc.message, "details": exc.details}},
+        )
+
     @app.get("/", tags=["meta"], summary="服务信息")
     def root() -> dict[str, Any]:
         return {
@@ -60,6 +69,33 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
     @app.get("/healthz", tags=["meta"], summary="健康检查")
     def healthz() -> dict[str, Any]:
         return {"status": "ok", "service": "newspaper-seam-ocr", "version": __version__}
+
+    # ---------------- 读框缓存观测（只读，不触碰 SQLite 写入） ----------------
+
+    @app.get(
+        "/api/_internal/box-cache/stats",
+        tags=["读框缓存"],
+        summary="OCR 框读缓存的命中/读框/换算计数与容量观测",
+    )
+    def box_cache_stats() -> dict[str, Any]:
+        return app.state.db.box_cache.snapshot_stats()
+
+    @app.post(
+        "/api/_internal/box-cache/reset-stats",
+        tags=["读框缓存"],
+        summary="清零缓存自测计数器（不清除已缓存框）",
+    )
+    def box_cache_reset_stats() -> dict[str, Any]:
+        return app.state.db.box_cache.reset_stats()
+
+    @app.post(
+        "/api/_internal/box-cache/clear",
+        tags=["读框缓存"],
+        summary="清空读框缓存（下一次查询整图重读）",
+    )
+    def box_cache_clear() -> dict[str, Any]:
+        app.state.db.box_cache.clear()
+        return {"cleared": True, "stats": app.state.db.box_cache.snapshot_stats()}
 
     # ---------------- 原图与页缝 ----------------
 

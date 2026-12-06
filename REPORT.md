@@ -1,160 +1,128 @@
-# 完工报告：对开旧报页缝登记与 OCR 归页服务
+# 完工报告：读框/归页缓存与两个查询接口复用
 
-- 日期：2026-12-05
-- 工作目录：`/workspace`（git 仓库，基线提交 `1e60328` 为空树；本次所有产物均在工作区，未代为提交）
+- 日期：2026-12-06
+- 工作目录：`/workspace`（git 仓库；本轮在基线「对开旧报页缝登记与 OCR 归页服务」上增量改造，未代为提交）
 - 技术栈：FastAPI 0.115.6 + Pydantic v2 + Uvicorn 0.34 + SQLite（标准库 `sqlite3`，WAL）+ Docker Compose
 
 ---
 
-## 一、任务要求与落地对照
+## 一、需求与落地对照
 
 | # | 题目要求 | 实现位置 | 状态 |
 |---|---|---|---|
-| 1 | FastAPI 登记原图尺寸和竖直页缝 | `POST /api/images`（`app/main.py`、`app/service.py: register_image`）；校验 `0<seam_x<width`，重复 ID 409 | ✅ |
-| 2 | 每张图可改缝一次 | `POST /api/images/{id}/seam`；`seam_changes` 表以 `image_id` 为主键（每图至多一行），第二次改缝返回 **409 `SEAM_CHANGE_ALREADY_USED`**；同值/越界 422 | ✅ |
-| 3 | 按裁页版号和左右页接收整页文字与页内像素框，SQLite 留存 | `POST /api/ocr-results`，表 `crop_versions / ocr_pages(UNIQUE(crop_version,side)) / ocr_boxes`；整页文字与逐框（含框文字、序号）事务落盘；同键重传整页替换 | ✅ |
-| 4 | 查询现行两页；复扫按整页替换，空结果也算 | `GET /api/images/{id}/current-pages`；改缝后同现行缝的回传即复扫，整页采用其 `text+boxes`；`text=""且boxes=[]` 落库为有效复扫，状态 `rescanned_empty` 并计入覆盖 | ✅ |
-| 5 | 其余页可沿用初次识别框，包括迟到回传 | 未复扫侧从全部旧世代框池装配；迟到的旧裁版 `(cv-init,right)` 在改缝/左页复扫后到达仍被接收、还原、归页、换算（演示阶段 5） | ✅ |
-| 6 | 框先还原到原图，再按现行页缝归页并换算坐标 | `restore_to_original → assign_and_convert`（`app/service.py`）：左原点 `(0,0)`、右原点 `(crop_seam,0)`；归页后右页 `x'=X-seam`；边界 `X2==s` 归左、`X1==s` 归右、严格跨越才判 cross | ✅ |
-| 7 | 跨缝旧框单列待重识别，直到两页都收到复扫 | 响应 `pending_reocr`（含原图坐标、来源裁版/侧/旧缝）；`rescan_coverage.both` 为真时 `reocr_status=resolved`、活动队列清空；`cross_seam_old_box_count` 与 `cross_seam_boxes_all` 保留审计；另有 `GET /api/images/{id}/pending-reocr` | ✅ |
-| 8 | 一次查询只用同一份已提交状态 | 查询在单个 `BEGIN` 只读事务内读完所有表再做纯函数装配；WAL 一致性快照；响应回带单调递增 `state_version`（`meta` 表，每次写事务同提交 +1） | ✅ |
-| 9 | 写入失败照旧供数 | 查询路径零写入；写事务 `BEGIN IMMEDIATE` 异常整体回滚；专项测试模拟 `ingest_ocr` 故障返回 500 后 `current-pages`/列表仍 200 供数；另有事务回滚测试与 6 写 4 读并发测试 | ✅ |
-| 10 | Docker Compose 启动 + 三组演示请求 | `Dockerfile`（python:3.11-slim、健康检查、`uvicorn app.main:app`、`/data` 卷）、`docker-compose.yml`（`api` + 可选 `demo` profile 服务、健康依赖、命名卷）；`scripts/demo.sh`（curl 全序列，含**改缝 / 一页复扫 / 旧结果迟到**三段中文标记）与 `scripts/demo.py`（52 项断言，纯标准库，可在容器内跑） | ✅（compose 未在本沙箱实际执行，见第四节） |
-| 11 | 完工前核对改动、自测关键流程、写清功能/实测/待办 | 16 项 pytest 全过；真实 Uvicorn + 两个演示脚本实跑；本报告 | ✅ |
+| 1 | 全文库查现行两页、档案员查待重识别清单，**两接口复用读框和归页结果** | `service.get_current_pages/get_pending_reocr` 共用 `db.box_cache`（`app/cache.py`）；`pending-reocr` 内部复用同一份快照与已装配视图，同版本零额外读框/换算 | ✅ |
+| 2 | 旧报只重传一页、两处查询仍要重读并换算整图 OCR 框的旧口径，改为复用 | 框在读取时一次性还原为**原图坐标并按图缓存**；装配只做归页+换算，未变页归页结果也按 `(页,框)` 缓存复用 | ✅ |
+| 3 | 给缓存框数设**可配置总上限**，超上限的图也要**完整出数** | `OCR_BOX_CACHE_MAX_BOXES`（默认 50000，`0` 关闭）；超上限图不入缓存、每次整图重读/完整换算但响应完整；多图超容量按 LRU 淘汰 | ✅（实测 cap=2/cap=0） |
+| 4 | 图查过后**只覆盖回传一页**且缓存容得下整图时，重查任一接口**只从 SQLite 取回并换算这一页的框** | `BoxCache.get_snapshot` 的 partial hit：只重读变化页框；`AssignmentReuse` 让未变化页零换算，仅变化页（实测 1 框）读框+还原+换算 | ✅（实测读框/换算计数） |
+| 5 | **改缝后**直接用已缓存原图框按新缝重新归页 | seam reassign hit：页集合未变时零 SQLite 读框、零重复还原，所有框按新缝重新归页换算 | ✅（实测零读框、换算数=框数） |
+| 6 | 沿用 API 格式，**空复扫也算整页替换** | 响应字段/错误体/路径全部不变；`rescanned_empty`、空复扫覆盖语义由基线测试与演示持续验证 | ✅ |
+| 7 | 回传/改缝与查询**交错**时，现行两页、复扫覆盖、待重识别框须来自**该次查询的同一份已提交状态** | 缓存项按 `state_version` 绑定；`get_snapshot` 在单个 `BEGIN` 快照事务内读 meta 版本并比对，版本不一致即按同事务数据重建（seam/partial/miss），full hit 只在版本相等时复用；专项并发测试 8 写 8 读无异常、每响应自洽 | ✅ |
+| 8 | **写入失败照旧供数** | 查询路径零写入；写事务异常整体回滚，缓存只读加速层不参与写；专项测试注入 500 后已提交数据仍 200 供数且缓存可命中 | ✅ |
+| 9 | 用现有 Docker Compose 启动，附**覆盖回传和改缝**的 API 请求 | `docker-compose.yml`（注入 `OCR_BOX_CACHE_MAX_BOXES`）、`Dockerfile`（同变量默认值）；`scripts/demo.sh`、`scripts/demo.py`、`scripts/selftest_cache.py` 含改缝/一页复扫/迟到/空复扫请求 | ✅（沙箱无 Docker，见第四节） |
+| 10 | 交付前核对改动，自测**查询结果与实际读框、换算次数**，写明已实现/已验证/待完成 | 28 项 pytest 全过；观测端点 + 57 项断言的缓存自测实测读框/还原/换算次数；本报告 | ✅ |
 
-### 坐标流水线的实测数字（演示构造：原图 2400×1800，旧缝 1200 → 新缝 1180）
+### 缓存四条命中路径（`app/cache.py`）
 
-| 框（来源） | 页内坐标 | 还原原图坐标 | 现行归页 | 现行页内坐标 |
+| 路径 | 触发条件 | SQLite 读框 | 还原 | 归页换算 |
 |---|---|---|---|---|
-| 「右页正文」旧 cv-init/right，迟到 | `(50,300)-(300,360)` | `(1250,300)-(1500,360)` | 右 | `(70,300)-(320,360)` |
-| 「缝右窄栏」旧 cv-init/left | `(1185,700)-(1198,740)` | `(1185,700)-(1198,740)` | 跨缝边界右侧→**右** | `(5,700)-(18,740)` |
-| 「跨缝标题」旧 cv-init/left | `(1160,500)-(1200,560)` | `(1160,500)-(1200,560)` | **跨越 1180** | 不分配，进 `pending_reocr` |
-| 「新左页标题」复扫 cv-rescan-left | `(80,120)-(600,190)` | 同左（缝相同恒等） | 左（整页替换） | `(80,120)-(600,190)` |
+| full hit | `state_version` 未变（含两接口互切） | 0 | 0 | 0（连装配视图按版本复用） |
+| seam reassign | 仅改缝，OCR 页集合/页版本未变 | 0 | 0 | 全部框按新缝重算 |
+| partial hit | 只回传/替换了部分页 | 仅变化页 | 仅变化页 | 仅变化页（未变页复用旧归页结果） |
+| miss / oversize | 冷启动、被 LRU 淘汰、或框数超上限 | 整图 | 整图 | 整图（超上限不入缓存但完整出数） |
 
-中间态查询的真实完整响应样例：`docs/example-current-pages.json`。
+### 实测读框/换算数字（`scripts/selftest_cache.py`，单图 3→4→5 框剧情）
 
----
+最终观测：`full_hits=4, partial_hits=3, seam_reassign_hits=1, misses=2,
+sqlite_box_reads=7, restorations=7, conversions=9`。
 
-## 二、交付物清单
-
-```
-app/
-  __init__.py        版本
-  db.py              SQLite schema、Database、write_tx/read_tx 快照、state_version
-  schemas.py         ImageCreate / SeamChangeIn / CropVersionCreate / OcrResultIn / BoxIn
-  service.py         登记、改缝一次、裁版/回传留存、坐标流水线、current-view 纯装配
-  main.py            create_app 工厂 + 11 个端点（9 个路径模板）+ 统一 ApiError JSON 处理
-tests/
-  conftest.py                    临时库 + TestClient 夹具
-  test_core_flow.py              题目主剧情全链路（含精确坐标断言、空复扫、队列开闭）
-  test_api_rules.py              规则/校验/幂等/容错/回滚/并发/边界（11 项）
-  test_delivery_artifacts.py     Dockerfile/compose/演示脚本交付核对（3 项）
-scripts/
-  demo.sh            curl 演示序列（18 个请求，状态码逐条核对，可重复运行）
-  demo.py            标准库端到端演示（52 项断言，退出码 0/1/2）
-  run_local.py       无 Docker 本地启动器
-docs/
-  openapi.json                       导出的 OpenAPI（9 个路径、11 个操作）
-  example-current-pages.json          中间态真实响应样例
-  self-test-pytest.txt                pytest -v 完整输出
-  self-test-demo-py.log               demo.py 实跑完整日志（52 断言）
-  self-test-demo-sh.log               demo.sh 实跑日志（18/18 状态符合）
-Dockerfile  docker-compose.yml  .dockerignore  requirements.txt  requirements-dev.txt
-pytest.ini  README.md  REPORT.md  data/.gitkeep
-```
-
-接口一览（均带中文 summary，Swagger `/docs` 可交互）：
-`GET /healthz`、`GET /`、`POST/GET /api/images`、`GET /api/images/{id}`、
-`POST /api/images/{id}/seam`、`GET /api/images/{id}/current-pages`、
-`GET /api/images/{id}/pending-reocr`、`POST /api/crop-versions`、
-`POST/GET /api/ocr-results`。
+- 冷启动整图读 3 框、还原 3、换算 3；同版本再查与切到待重识别接口均 0 读框 0 换算；
+- 改缝后重查：读框 0、还原 0，2 个框按新缝各换算 1 次；
+- 单页复扫（1 框）与迟到单页（1 框）：每次只读、还原、换算那 1 个框，其余复用；
+- 对照：若不做归页结果复用，同剧情换算为 21 次；复用后降到 9 次。
 
 ---
 
-## 三、实测结果（本沙箱真实执行，2026-12-05）
+## 二、改动清单
 
-> 沙箱为 Linux + Python 3.11.2，**无 Docker CLI/daemon、无 root、系统 Python 无 pip**；
-> 我在 `/tmp/venv` 用 get-pip 引导出独立虚拟环境并安装
-> `fastapi==0.115.6 / uvicorn[standard]==0.34.0 / pydantic 2.14.4 / httpx 0.28.1 / pytest 8.3.4 / PyYAML`
-> （与 `requirements.txt` 锁定版本一致），所有自测均在该环境完成。
+新增：
 
-1. **单元/集成测试：16 passed**（`PYTHONPATH=. python -m pytest -v`，证据
-   `docs/self-test-pytest.txt`）。覆盖：
-   - 主剧情：登记→初次左框（含跨缝/窄条）→改缝→二次改缝 409→左页复扫替换→
-     迟到右页→查询坐标/归页/队列断言→空右复扫后队列 resolved；
-   - 空复扫独立用例（空白文本 + 零框也标记覆盖、状态 `rescanned_empty`）；
-   - 重复登记 409、缝位越界/同值/未知图、框矩形校验、框越出裁页 422；
-   - 未知裁版无几何 → 422；内嵌 `image_id+crop_seam_x` 自动补登成功；
-   - 同 `(crop_version,side)` 重传整页替换；
-   - `test_write_failure_still_serves_committed_data`：注入写入故障致 POST 500 后，
-     `current-pages` 与 `/api/images` 仍 200 且数据正确；
-   - 写事务中途异常回滚、`state_version` 不增长；
-   - 6 并发写入 + 4 并发读取无错误（SQLite WAL + busy_timeout）；
-   - 缝边界等值语义（X2==s 归左、X1==s 归右、严格跨越 cross）；
-   - Dockerfile/compose/演示脚本内容核对。
-2. **真实 HTTP 端到端（Uvicorn 起在 127.0.0.1:8000，最终代码）**：
-   - `python scripts/demo.py` → **退出码 0，52 项断言全部 ✅**
-     （`docs/self-test-demo-py.log` 末尾：`🎉 演示全部通过：52 项断言成功。`）；
-   - `bash scripts/demo.sh` → **退出码 0，18 个请求状态码全部符合期望**
-     （200/201/409 序列，`docs/self-test-demo-sh.log` 末尾
-     `演示请求序列完成：所有状态码符合预期 ✅`）；
-   - `GET /docs` → 200；`/openapi.json` 导出 9 个路径、11 个操作；服务日志无任何
-     error/traceback/500。
-3. **SQLite 留存核对**：一轮双脚本运行后库内 `images=4、seam_changes=4、
-   crop_versions=8、ocr_pages=10、ocr_boxes=14`，`meta.state_version` 单调
-   递增到 24（每次提交 +1），证明登记/改缝/回传均事务落盘。
-4. **静态校验**：`bash -n scripts/demo.sh` 通过；`docker-compose.yml` 经
-   PyYAML 解析通过且结构断言进入 pytest；`python -m compileall app scripts tests` 通过。
+- `app/cache.py`：`BoxCache`（原图框缓存、可配置总上限、LRU、四条命中路径、
+  `AssignmentReuse` 归页结果复用、自测计数）、`CacheApiError`、框还原自持实现；
+- `tests/test_box_cache.py`：11 项缓存专项测试；
+- `scripts/selftest_cache.py`：面向运行实例的缓存自测（纯标准库，57 项断言）。
+
+修改：
+
+- `app/service.py`：快照加载改为原图框口径并接入缓存；新增 `_assign_box`
+  统一归页入口（复用/现场换算+计数）；`build_current_view` 消费原图框与归页复用表；
+  两个查询入口共享 `db.box_cache`，full hit 复用装配视图；
+- `app/db.py`：`Database` 挂载 `BoxCache`（构造参数 `box_cache_max`，默认读环境变量）；
+- `app/main.py`：新增 3 个只读缓存观测端点与 `CacheApiError` 统一错误处理；
+- `Dockerfile` / `docker-compose.yml`：新增 `OCR_BOX_CACHE_MAX_BOXES`（默认 50000，compose 可覆盖）；
+- `tests/test_delivery_artifacts.py`：补缓存配置/模块/自测脚本交付断言；
+- `README.md`、`docs/openapi.json`、`docs/example-current-pages.json`、`docs/self-test-*.log/txt`。
+
+API 路径与既有响应/错误格式保持不变，仅新增 `/api/_internal/box-cache/*` 观测端点
+（OpenAPI 由 9 路径增至 12 路径）。
+
+---
+
+## 三、实测结果（本沙箱真实执行，2026-12-06）
+
+> 沙箱 Linux + Python 3.11.2，**无 Docker CLI/daemon**；系统 Python 无 pip/venv 模块，
+> 用 `python -m venv --without-pip` + get-pip 在 `/tmp/venv` 引导出与
+> `requirements.txt` 同版本的运行时（fastapi 0.115.6 / uvicorn 0.34 / pydantic 2.x /
+> pytest 8.3.4 / httpx 0.28.1 / PyYAML）。
+
+1. **pytest：28 passed**（基线 16 项零回归 + 缓存专项 11 项 + 交付物新增 1 项），
+   日志 `docs/self-test-pytest.txt`。覆盖：full/partial/seam-reassign 命中、
+   超上限完整出数不缓存、cap=0 关闭、LRU 淘汰、并发 8 写 8 读自洽、写入失败照旧供数、
+   有/无缓存结果逐字段等价，以及基线全部坐标/事务/容错用例。
+2. **真实 Uvicorn（命令同容器 CMD）端到端**：
+   - `scripts/selftest_cache.py` → 退出码 0，**57 项断言全过**（`docs/self-test-cache.log`）；
+   - `scripts/demo.py` → 退出码 0（基线 52 项断言全过，`docs/self-test-demo-py.log`）；
+   - `scripts/demo.sh` → 退出码 0（18 请求状态码全符合，`docs/self-test-demo-sh.log`）。
+3. **可配置上限实测**：另起实例 `OCR_BOX_CACHE_MAX_BOXES=2`，3 框图两次查询都完整返回
+   3 框、`oversize_uncached=2、full_hits=0、sqlite_box_reads=6、conversions=6、cached_images=0`；
+   `=0` 时 `enabled=false`、每次整图重读但结果完整。
+4. **一致性**：缓存只在只读快照事务内读取且按 `state_version` 绑定，不产生任何写入；
+   `docs/example-current-pages.json` 用最新实例重建，中间态（左 rescanned /
+   右 initial_remapped `(70..320)` / 跨缝标题 pending）与文档一致。
 
 复现命令：
 
 ```bash
-# 方式 A：Docker（评审/目标环境）
+# Docker（评审环境）
 docker compose up --build -d
-bash scripts/demo.sh                         # 宿主机有 curl/python3
-docker compose --profile demo up --build demo # 或容器内跑带断言 demo
+OCR_BOX_CACHE_MAX_BOXES=10000 docker compose up --build -d   # 覆盖上限示例
+bash scripts/demo.sh
+python scripts/selftest_cache.py                              # 宿主机有 python3
+docker compose --profile demo up --build demo
 
-# 方式 B：本地 Python
+# 本地 Python
 pip install -r requirements-dev.txt
 PYTHONPATH=. python -m pytest -q
 python scripts/run_local.py &
-python scripts/demo.py
-bash scripts/demo.sh
+python scripts/selftest_cache.py && python scripts/demo.py && bash scripts/demo.sh
 ```
 
 ---
 
 ## 四、环境限制（如实说明）
 
-- **本构建沙箱没有 Docker**：无 `docker`/`docker-compose`/`podman` 等 CLI，
-  也没有 `/var/run/docker.sock` 与 dockerd，且当前用户无 sudo。因此
-  **未能在本机实际执行 `docker compose build/up`**。已做的等价验证：
-  Dockerfile 基础镜像与依赖版本（Python 3.11 + 同一 `requirements.txt`）与
-  自测环境一致；容器启动命令即我实跑的 `python -m uvicorn app.main:app
-  --host 0.0.0.0 --port 8000`；compose YAML 与 Dockerfile 关键配置由
-  `tests/test_delivery_artifacts.py` 强制核对。目标环境执行
-  `docker compose up --build` 应可直接启动；若构建环境无法访问 PyPI 需配置镜像源。
-- 沙箱系统 Python 缺 pip/ensurepip，自测用的是 `/tmp/venv`（工作区外），
-  不影响交付代码与镜像构建。
-- 演示脚本每次用时间戳+PID 生成唯一 ID，可反复运行不冲突；未提供
-  `POST /admin/reset` 之类清库接口（避免误删），容器侧可用
-  `docker compose down -v` 清空演示数据。
+- **本沙箱没有 Docker**（无 `docker`/`docker-compose`/dockerd，无 sudo），
+  未能实际执行 `docker compose build/up`。等价验证：镜像基础镜像与依赖版本同自测环境，
+  容器 CMD 即我实跑的 `uvicorn app.main:app --host 0.0.0.0 --port 8000`，
+  compose/Dockerfile 的缓存变量与结构由 `tests/test_delivery_artifacts.py` 强制核对。
+- 缓存为**单进程内**加速；若未来多副本/多进程水平扩展，进程间缓存不共享，
+  各自从 SQLite 冷启动（正确性不受影响，仅命中率下降）。SQLite 数据本身仍是唯一事实源。
 
 ## 五、待完成项 / 后续建议
 
-1. 在具备 Docker 的评审环境执行一次 `docker compose up --build` 与
-   `docker compose --profile demo up --build demo`，补齐容器侧实测记录
-   （本报告的应用逻辑已在同版本运行时与真实 HTTP 下验证）。
-2. 生产化补强：API 鉴权与操作审计（改缝是高风险一次性操作，建议加操作者身份/
-   审批）、请求速率限制、SQLite 定期备份与迁移版本表（当前 schema 为
-   `CREATE TABLE IF NOT EXISTS` 初始化）。
-3. 坐标能力扩展：目前框为整数轴对齐矩形、竖缝为单一 x 坐标且裁页按整高裁切；
-   若旧报存在倾斜/双缝/非矩形框，需要多边形框与仿射变换。
-4. 复扫选择策略目前为“同一现行缝下取 `state_version` 最新一条/侧”，
-   且改缝额度严格一次；若业务允许档案员二次复核改缝，需要引入缝版本链与
-   多代复扫覆盖规则（表结构已预留 `seam_changes` 单行约束，放开即可演进）。
-5. 未做图片二进制与裁图产物管理——本服务只登记尺寸/缝位与坐标数据，
-   不存储原图/裁页图像文件；如需在查询响应中返回裁页图片 URL，需对接对象存储。
-6. 装配出的未复扫页 `text` 由框文字按阅读顺序拼装（框内带 text 时）；
-   若 OCR 框不带文字而只有整页 `text`，当前保留在 `legacy_full_texts`/
-   `/api/images/{id}` 详情中，后续可做整页文本到新版面的切分对齐。
+1. 在具备 Docker 的环境执行一次 `docker compose up --build` 与
+   `docker compose --profile demo up --build demo`，补齐容器侧实测。
+2. 缓存观测端点 `/api/_internal/box-cache/*` 当前无鉴权（仅返回聚合计数、不返回业务数据）；
+   生产暴露前建议加内网限制或鉴权。
+3. 归页结果复用键为 `(ocr_page_id, seq)`，依赖页内 `seq` 在一页内稳定（schema 有
+   `UNIQUE(ocr_page_id, seq)`）；若允许同页重复 seq，需要改为行级 id 键。
+4. 后续可把缓存命中率/容量接入指标系统（Prometheus），并按实际框规模调优默认上限。
