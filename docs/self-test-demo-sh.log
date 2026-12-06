@@ -1,0 +1,889 @@
+######################################################################
+# 对开旧报页缝演示  BASE_URL=http://127.0.0.1:8000  RUN_ID=1205185254-667
+######################################################################
+
+======================================================================
+$ curl -X GET 'http://127.0.0.1:8000/healthz'
+  --- HTTP 200(期望 200) ---
+{
+    "status": "ok",
+    "service": "newspaper-seam-ocr",
+    "version": "1.0.0"
+}
+  ✅ 状态码符合期望 200
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/images'
+  body: {
+  "image_id": "demo-curl-1205185254-667",
+  "width": 2400,
+  "height": 1800,
+  "seam_x": 1200,
+  "title": "1932-05-01 对开旧报(curl演示)"
+}
+  --- HTTP 201(期望 201) ---
+{
+    "image_id": "demo-curl-1205185254-667",
+    "width": 2400,
+    "height": 1800,
+    "initial_seam_x": 1200,
+    "seam_x": 1200,
+    "title": "1932-05-01 \u5bf9\u5f00\u65e7\u62a5(curl\u6f14\u793a)",
+    "created_at": "2026-12-05T18:52:54.260197+00:00",
+    "updated_at": "2026-12-05T18:52:54.260197+00:00",
+    "seam_change_count": 0,
+    "seam_changed": false,
+    "state_version": 13,
+    "message": "\u539f\u56fe\u5c3a\u5bf8\u4e0e\u521d\u59cb\u7ad6\u76f4\u9875\u7f1d\u5df2\u767b\u8bb0"
+}
+  ✅ 状态码符合期望 201
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/crop-versions'
+  body: {
+  "crop_version": "cv-init-1205185254-667", "image_id": "demo-curl-1205185254-667",
+  "seam_x": 1200, "kind": "initial"
+}
+  --- HTTP 201(期望 201) ---
+{
+    "crop_version": {
+        "crop_version": "cv-init-1205185254-667",
+        "image_id": "demo-curl-1205185254-667",
+        "seam_x": 1200,
+        "kind": "initial",
+        "label": null,
+        "created_at": "2026-12-05T18:52:54.364407+00:00"
+    },
+    "created": true
+}
+  ✅ 状态码符合期望 201
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/ocr-results'
+  body: {
+  "crop_version": "cv-init-1205185254-667", "side": "left",
+  "text": "初次OCR·左页整版文字（旧缝1200裁切）",
+  "boxes": [
+    {"seq": 0, "text": "左栏头条",  "x1": 100,  "y1": 200, "x2": 420,  "y2": 260},
+    {"seq": 1, "text": "跨缝标题",  "x1": 1160, "y1": 500, "x2": 1200, "y2": 560},
+    {"seq": 2, "text": "缝右窄栏",  "x1": 1185, "y1": 700, "x2": 1198, "y2": 740}
+  ]
+}
+  --- HTTP 201(期望 201) ---
+{
+    "ocr_page_id": 6,
+    "image_id": "demo-curl-1205185254-667",
+    "crop_version": "cv-init-1205185254-667",
+    "side": "left",
+    "crop_seam_x": 1200,
+    "text_length": 22,
+    "box_count": 3,
+    "replaced_existing_page": false,
+    "state_version": 15,
+    "received_at": "2026-12-05T18:52:54.456052+00:00",
+    "message": "\u6574\u9875 OCR \u7ed3\u679c\u5df2\u7559\u5b58\uff08SQLite \u4e8b\u52a1\u63d0\u4ea4\uff09"
+}
+  ✅ 状态码符合期望 201
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/images/demo-curl-1205185254-667/seam'
+  body: {
+  "seam_x": 1180,
+  "reason": "档案员复核对开中缝，原缝偏右20像素"
+}
+  --- HTTP 200(期望 200) ---
+{
+    "image": {
+        "image_id": "demo-curl-1205185254-667",
+        "width": 2400,
+        "height": 1800,
+        "initial_seam_x": 1200,
+        "seam_x": 1180,
+        "title": "1932-05-01 \u5bf9\u5f00\u65e7\u62a5(curl\u6f14\u793a)",
+        "created_at": "2026-12-05T18:52:54.260197+00:00",
+        "updated_at": "2026-12-05T18:52:54.546701+00:00",
+        "seam_change_count": 1,
+        "seam_changed": true
+    },
+    "seam_change": {
+        "image_id": "demo-curl-1205185254-667",
+        "from_seam_x": 1200,
+        "to_seam_x": 1180,
+        "reason": "\u6863\u6848\u5458\u590d\u6838\u5bf9\u5f00\u4e2d\u7f1d\uff0c\u539f\u7f1d\u504f\u53f320\u50cf\u7d20",
+        "changed_at": "2026-12-05T18:52:54.546701+00:00"
+    },
+    "state_version": 16,
+    "message": "\u9875\u7f1d\u5df2\u4fee\u6539\uff08\u8be5\u56fe\u7684\u4e00\u6b21\u6539\u7f1d\u989d\u5ea6\u5df2\u7528\uff09"
+}
+  ✅ 状态码符合期望 200
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/images/demo-curl-1205185254-667/seam'
+  body: {"seam_x": 1190}
+  --- HTTP 409(期望 409) ---
+{
+    "error": {
+        "code": "SEAM_CHANGE_ALREADY_USED",
+        "message": "\u539f\u56fe demo-curl-1205185254-667 \u5df2\u7ecf\u6539\u8fc7\u4e00\u6b21\u9875\u7f1d\uff08\u6bcf\u5f20\u56fe\u4ec5\u53ef\u6539\u7f1d\u4e00\u6b21\uff09\uff0c\u73b0\u884c\u7f1d\u4f4d\u4e3a 1180",
+        "details": {}
+    }
+}
+  ✅ 状态码符合期望 409
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/crop-versions'
+  body: {
+  "crop_version": "cv-rescan-left-1205185254-667", "image_id": "demo-curl-1205185254-667",
+  "seam_x": 1180, "kind": "rescan"
+}
+  --- HTTP 201(期望 201) ---
+{
+    "crop_version": {
+        "crop_version": "cv-rescan-left-1205185254-667",
+        "image_id": "demo-curl-1205185254-667",
+        "seam_x": 1180,
+        "kind": "rescan",
+        "label": null,
+        "created_at": "2026-12-05T18:52:54.749107+00:00"
+    },
+    "created": true
+}
+  ✅ 状态码符合期望 201
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/ocr-results'
+  body: {
+  "crop_version": "cv-rescan-left-1205185254-667", "side": "left",
+  "text": "复扫·左页整版文字（按新缝1180重新裁切识别）\n新左页标题",
+  "boxes": [
+    {"seq": 0, "text": "新左页标题", "x1": 80,  "y1": 120, "x2": 600,  "y2": 190},
+    {"seq": 1, "text": "新左页正文", "x1": 80,  "y1": 220, "x2": 1100, "y2": 400}
+  ]
+}
+  --- HTTP 201(期望 201) ---
+{
+    "ocr_page_id": 7,
+    "image_id": "demo-curl-1205185254-667",
+    "crop_version": "cv-rescan-left-1205185254-667",
+    "side": "left",
+    "crop_seam_x": 1180,
+    "text_length": 30,
+    "box_count": 2,
+    "replaced_existing_page": false,
+    "state_version": 18,
+    "received_at": "2026-12-05T18:52:54.888118+00:00",
+    "message": "\u6574\u9875 OCR \u7ed3\u679c\u5df2\u7559\u5b58\uff08SQLite \u4e8b\u52a1\u63d0\u4ea4\uff09"
+}
+  ✅ 状态码符合期望 201
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/ocr-results'
+  body: {
+  "crop_version": "cv-init-1205185254-667", "side": "right",
+  "text": "初次OCR·右页整版文字（迟到回传）",
+  "boxes": [
+    {"seq": 0, "text": "右页正文", "x1": 50, "y1": 300, "x2": 300, "y2": 360}
+  ]
+}
+  --- HTTP 201(期望 201) ---
+{
+    "ocr_page_id": 8,
+    "image_id": "demo-curl-1205185254-667",
+    "crop_version": "cv-init-1205185254-667",
+    "side": "right",
+    "crop_seam_x": 1200,
+    "text_length": 18,
+    "box_count": 1,
+    "replaced_existing_page": false,
+    "state_version": 19,
+    "received_at": "2026-12-05T18:52:54.981619+00:00",
+    "message": "\u6574\u9875 OCR \u7ed3\u679c\u5df2\u7559\u5b58\uff08SQLite \u4e8b\u52a1\u63d0\u4ea4\uff09"
+}
+  ✅ 状态码符合期望 201
+
+======================================================================
+$ curl -X GET 'http://127.0.0.1:8000/api/images/demo-curl-1205185254-667/current-pages'
+  --- HTTP 200(期望 200) ---
+{
+    "image_id": "demo-curl-1205185254-667",
+    "state_version": 19,
+    "snapshot_at": "2026-12-05T18:52:55.074838+00:00",
+    "image": {
+        "image_id": "demo-curl-1205185254-667",
+        "title": "1932-05-01 \u5bf9\u5f00\u65e7\u62a5(curl\u6f14\u793a)",
+        "width": 2400,
+        "height": 1800,
+        "initial_seam_x": 1200,
+        "seam_x": 1180,
+        "seam_changed": true,
+        "seam_change": {
+            "image_id": "demo-curl-1205185254-667",
+            "from_seam_x": 1200,
+            "to_seam_x": 1180,
+            "reason": "\u6863\u6848\u5458\u590d\u6838\u5bf9\u5f00\u4e2d\u7f1d\uff0c\u539f\u7f1d\u504f\u53f320\u50cf\u7d20",
+            "changed_at": "2026-12-05T18:52:54.546701+00:00"
+        },
+        "created_at": "2026-12-05T18:52:54.260197+00:00",
+        "updated_at": "2026-12-05T18:52:54.546701+00:00"
+    },
+    "coordinate_frames": {
+        "original": "\u539f\u56fe\u5750\u6807\uff1a\u539f\u70b9\u5de6\u4e0a\u89d2\uff0cx \u5411\u53f3\u3001y \u5411\u4e0b\uff0c\u5355\u4f4d\u50cf\u7d20",
+        "current_left": "\u73b0\u884c\u5de6\u9875\u9875\u5185\u5750\u6807 = \u539f\u56fe\u5750\u6807\uff08x \u2208 [0, 1180]\uff09",
+        "current_right": "\u73b0\u884c\u53f3\u9875\u9875\u5185\u5750\u6807\uff1ax_page = x_original - 1180\uff08\u539f\u56fe x \u2208 [1180, 2400]\uff09",
+        "seam_x": 1180
+    },
+    "pages": {
+        "left": {
+            "side": "left",
+            "side_cn": "\u5de6\u9875",
+            "served_by": "rescan_callback_whole_page_replacement",
+            "status": "rescanned",
+            "whole_page_replaced": true,
+            "rescan_received": true,
+            "crop_version": "cv-rescan-left-1205185254-667",
+            "crop_seam_x": 1180,
+            "received_at": "2026-12-05T18:52:54.888118+00:00",
+            "state_version": 18,
+            "text": "\u590d\u626b\u00b7\u5de6\u9875\u6574\u7248\u6587\u5b57\uff08\u6309\u65b0\u7f1d1180\u91cd\u65b0\u88c1\u5207\u8bc6\u522b\uff09\n\u65b0\u5de6\u9875\u6807\u9898",
+            "box_count": 2,
+            "boxes": [
+                {
+                    "seq": 0,
+                    "text": "\u65b0\u5de6\u9875\u6807\u9898",
+                    "x1": 80,
+                    "y1": 120,
+                    "x2": 600,
+                    "y2": 190,
+                    "frame": "current_page_local",
+                    "restored_original_box": {
+                        "x1": 80,
+                        "y1": 120,
+                        "x2": 600,
+                        "y2": 190
+                    },
+                    "provenance": {
+                        "origin": "rescan_callback",
+                        "crop_version": "cv-rescan-left-1205185254-667",
+                        "source_side": "left",
+                        "crop_seam_x": 1180,
+                        "ocr_page_id": 7,
+                        "source_seq": 0
+                    }
+                },
+                {
+                    "seq": 1,
+                    "text": "\u65b0\u5de6\u9875\u6b63\u6587",
+                    "x1": 80,
+                    "y1": 220,
+                    "x2": 1100,
+                    "y2": 400,
+                    "frame": "current_page_local",
+                    "restored_original_box": {
+                        "x1": 80,
+                        "y1": 220,
+                        "x2": 1100,
+                        "y2": 400
+                    },
+                    "provenance": {
+                        "origin": "rescan_callback",
+                        "crop_version": "cv-rescan-left-1205185254-667",
+                        "source_side": "left",
+                        "crop_seam_x": 1180,
+                        "ocr_page_id": 7,
+                        "source_seq": 1
+                    }
+                }
+            ]
+        },
+        "right": {
+            "side": "right",
+            "side_cn": "\u53f3\u9875",
+            "served_by": "remapped_initial_boxes",
+            "status": "initial_remapped",
+            "whole_page_replaced": false,
+            "rescan_received": false,
+            "crop_version": null,
+            "contributing_crop_versions": [
+                "cv-init-1205185254-667"
+            ],
+            "legacy_full_texts": [
+                {
+                    "crop_version": "cv-init-1205185254-667",
+                    "side": "right",
+                    "text": "\u521d\u6b21OCR\u00b7\u53f3\u9875\u6574\u7248\u6587\u5b57\uff08\u8fdf\u5230\u56de\u4f20\uff09"
+                },
+                {
+                    "crop_version": "cv-init-1205185254-667",
+                    "side": "left",
+                    "text": "\u521d\u6b21OCR\u00b7\u5de6\u9875\u6574\u7248\u6587\u5b57\uff08\u65e7\u7f1d1200\u88c1\u5207\uff09"
+                }
+            ],
+            "text": "\u53f3\u9875\u6b63\u6587\n\u7f1d\u53f3\u7a84\u680f",
+            "box_count": 2,
+            "boxes": [
+                {
+                    "seq": 0,
+                    "text": "\u53f3\u9875\u6b63\u6587",
+                    "x1": 70,
+                    "y1": 300,
+                    "x2": 320,
+                    "y2": 360,
+                    "frame": "current_page_local",
+                    "restored_original_box": {
+                        "x1": 1250,
+                        "y1": 300,
+                        "x2": 1500,
+                        "y2": 360
+                    },
+                    "provenance": {
+                        "origin": "initial_ocr",
+                        "crop_version": "cv-init-1205185254-667",
+                        "source_side": "right",
+                        "crop_seam_x": 1200,
+                        "ocr_page_id": 8,
+                        "source_seq": 0
+                    }
+                },
+                {
+                    "seq": 1,
+                    "text": "\u7f1d\u53f3\u7a84\u680f",
+                    "x1": 5,
+                    "y1": 700,
+                    "x2": 18,
+                    "y2": 740,
+                    "frame": "current_page_local",
+                    "restored_original_box": {
+                        "x1": 1185,
+                        "y1": 700,
+                        "x2": 1198,
+                        "y2": 740
+                    },
+                    "provenance": {
+                        "origin": "initial_ocr",
+                        "crop_version": "cv-init-1205185254-667",
+                        "source_side": "left",
+                        "crop_seam_x": 1200,
+                        "ocr_page_id": 6,
+                        "source_seq": 2
+                    }
+                }
+            ]
+        }
+    },
+    "rescan_coverage": {
+        "left": true,
+        "right": false,
+        "both": false,
+        "missing_sides": [
+            "right"
+        ]
+    },
+    "pending_reocr": [
+        {
+            "reason": "box_crosses_current_seam",
+            "current_seam_x": 1180,
+            "text": "\u8de8\u7f1d\u6807\u9898",
+            "restored_original_box": {
+                "x1": 1160,
+                "y1": 500,
+                "x2": 1200,
+                "y2": 560
+            },
+            "source_page_local_box": {
+                "x1": 1160,
+                "y1": 500,
+                "x2": 1200,
+                "y2": 560
+            },
+            "source": {
+                "crop_version": "cv-init-1205185254-667",
+                "source_side": "left",
+                "crop_seam_x": 1200,
+                "crop_kind": "initial",
+                "ocr_page_id": 6,
+                "received_at": "2026-12-05T18:52:54.456052+00:00"
+            }
+        }
+    ],
+    "cross_seam_old_box_count": 1,
+    "cross_seam_boxes_all": [
+        {
+            "reason": "box_crosses_current_seam",
+            "current_seam_x": 1180,
+            "text": "\u8de8\u7f1d\u6807\u9898",
+            "restored_original_box": {
+                "x1": 1160,
+                "y1": 500,
+                "x2": 1200,
+                "y2": 560
+            },
+            "source_page_local_box": {
+                "x1": 1160,
+                "y1": 500,
+                "x2": 1200,
+                "y2": 560
+            },
+            "source": {
+                "crop_version": "cv-init-1205185254-667",
+                "source_side": "left",
+                "crop_seam_x": 1200,
+                "crop_kind": "initial",
+                "ocr_page_id": 6,
+                "received_at": "2026-12-05T18:52:54.456052+00:00"
+            }
+        }
+    ],
+    "reocr_status": "waiting_for_rescan",
+    "message": "\u5b58\u5728\u8de8\u8d8a\u73b0\u884c\u9875\u7f1d\u7684\u521d\u6b21\u8bc6\u522b\u65e7\u6846\uff0c\u5df2\u5355\u5217\u5f85\u91cd\u8bc6\u522b\uff1b\u5c1a\u7f3a \u53f3\u9875 \u7684\u590d\u626b\u7ed3\u679c\uff0c\u4e24\u9875\u590d\u626b\u5230\u9f50\u540e\u961f\u5217\u6e05\u7a7a\u3002"
+}
+  ✅ 状态码符合期望 200
+
+======================================================================
+$ curl -X GET 'http://127.0.0.1:8000/api/images/demo-curl-1205185254-667/pending-reocr'
+  --- HTTP 200(期望 200) ---
+{
+    "image_id": "demo-curl-1205185254-667",
+    "state_version": 19,
+    "reocr_status": "waiting_for_rescan",
+    "rescan_coverage": {
+        "left": true,
+        "right": false,
+        "both": false,
+        "missing_sides": [
+            "right"
+        ]
+    },
+    "pending_reocr": [
+        {
+            "reason": "box_crosses_current_seam",
+            "current_seam_x": 1180,
+            "text": "\u8de8\u7f1d\u6807\u9898",
+            "restored_original_box": {
+                "x1": 1160,
+                "y1": 500,
+                "x2": 1200,
+                "y2": 560
+            },
+            "source_page_local_box": {
+                "x1": 1160,
+                "y1": 500,
+                "x2": 1200,
+                "y2": 560
+            },
+            "source": {
+                "crop_version": "cv-init-1205185254-667",
+                "source_side": "left",
+                "crop_seam_x": 1200,
+                "crop_kind": "initial",
+                "ocr_page_id": 6,
+                "received_at": "2026-12-05T18:52:54.456052+00:00"
+            }
+        }
+    ],
+    "cross_seam_boxes_all": [
+        {
+            "reason": "box_crosses_current_seam",
+            "current_seam_x": 1180,
+            "text": "\u8de8\u7f1d\u6807\u9898",
+            "restored_original_box": {
+                "x1": 1160,
+                "y1": 500,
+                "x2": 1200,
+                "y2": 560
+            },
+            "source_page_local_box": {
+                "x1": 1160,
+                "y1": 500,
+                "x2": 1200,
+                "y2": 560
+            },
+            "source": {
+                "crop_version": "cv-init-1205185254-667",
+                "source_side": "left",
+                "crop_seam_x": 1200,
+                "crop_kind": "initial",
+                "ocr_page_id": 6,
+                "received_at": "2026-12-05T18:52:54.456052+00:00"
+            }
+        }
+    ],
+    "message": "\u5b58\u5728\u8de8\u8d8a\u73b0\u884c\u9875\u7f1d\u7684\u521d\u6b21\u8bc6\u522b\u65e7\u6846\uff0c\u5df2\u5355\u5217\u5f85\u91cd\u8bc6\u522b\uff1b\u5c1a\u7f3a \u53f3\u9875 \u7684\u590d\u626b\u7ed3\u679c\uff0c\u4e24\u9875\u590d\u626b\u5230\u9f50\u540e\u961f\u5217\u6e05\u7a7a\u3002"
+}
+  ✅ 状态码符合期望 200
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/images'
+  body: {
+  "image_id": "demo-curl-empty-1205185254-667", "width": 1000, "height": 800, "seam_x": 500
+}
+  --- HTTP 201(期望 201) ---
+{
+    "image_id": "demo-curl-empty-1205185254-667",
+    "width": 1000,
+    "height": 800,
+    "initial_seam_x": 500,
+    "seam_x": 500,
+    "title": null,
+    "created_at": "2026-12-05T18:52:55.252700+00:00",
+    "updated_at": "2026-12-05T18:52:55.252700+00:00",
+    "seam_change_count": 0,
+    "seam_changed": false,
+    "state_version": 20,
+    "message": "\u539f\u56fe\u5c3a\u5bf8\u4e0e\u521d\u59cb\u7ad6\u76f4\u9875\u7f1d\u5df2\u767b\u8bb0"
+}
+  ✅ 状态码符合期望 201
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/images/demo-curl-empty-1205185254-667/seam'
+  body: {"seam_x": 490}
+  --- HTTP 200(期望 200) ---
+{
+    "image": {
+        "image_id": "demo-curl-empty-1205185254-667",
+        "width": 1000,
+        "height": 800,
+        "initial_seam_x": 500,
+        "seam_x": 490,
+        "title": null,
+        "created_at": "2026-12-05T18:52:55.252700+00:00",
+        "updated_at": "2026-12-05T18:52:55.431156+00:00",
+        "seam_change_count": 1,
+        "seam_changed": true
+    },
+    "seam_change": {
+        "image_id": "demo-curl-empty-1205185254-667",
+        "from_seam_x": 500,
+        "to_seam_x": 490,
+        "reason": null,
+        "changed_at": "2026-12-05T18:52:55.431156+00:00"
+    },
+    "state_version": 21,
+    "message": "\u9875\u7f1d\u5df2\u4fee\u6539\uff08\u8be5\u56fe\u7684\u4e00\u6b21\u6539\u7f1d\u989d\u5ea6\u5df2\u7528\uff09"
+}
+  ✅ 状态码符合期望 200
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/ocr-results'
+  body: {
+  "crop_version": "cv-empty-1205185254-667", "side": "left",
+  "text": "", "boxes": [],
+  "image_id": "demo-curl-empty-1205185254-667", "crop_seam_x": 490, "kind": "rescan"
+}
+  --- HTTP 201(期望 201) ---
+{
+    "ocr_page_id": 9,
+    "image_id": "demo-curl-empty-1205185254-667",
+    "crop_version": "cv-empty-1205185254-667",
+    "side": "left",
+    "crop_seam_x": 490,
+    "text_length": 0,
+    "box_count": 0,
+    "replaced_existing_page": false,
+    "state_version": 22,
+    "received_at": "2026-12-05T18:52:55.522404+00:00",
+    "message": "\u6574\u9875 OCR \u7ed3\u679c\u5df2\u7559\u5b58\uff08SQLite \u4e8b\u52a1\u63d0\u4ea4\uff09"
+}
+  ✅ 状态码符合期望 201
+
+======================================================================
+$ curl -X GET 'http://127.0.0.1:8000/api/images/demo-curl-empty-1205185254-667/current-pages'
+  --- HTTP 200(期望 200) ---
+{
+    "image_id": "demo-curl-empty-1205185254-667",
+    "state_version": 22,
+    "snapshot_at": "2026-12-05T18:52:55.615603+00:00",
+    "image": {
+        "image_id": "demo-curl-empty-1205185254-667",
+        "title": null,
+        "width": 1000,
+        "height": 800,
+        "initial_seam_x": 500,
+        "seam_x": 490,
+        "seam_changed": true,
+        "seam_change": {
+            "image_id": "demo-curl-empty-1205185254-667",
+            "from_seam_x": 500,
+            "to_seam_x": 490,
+            "reason": null,
+            "changed_at": "2026-12-05T18:52:55.431156+00:00"
+        },
+        "created_at": "2026-12-05T18:52:55.252700+00:00",
+        "updated_at": "2026-12-05T18:52:55.431156+00:00"
+    },
+    "coordinate_frames": {
+        "original": "\u539f\u56fe\u5750\u6807\uff1a\u539f\u70b9\u5de6\u4e0a\u89d2\uff0cx \u5411\u53f3\u3001y \u5411\u4e0b\uff0c\u5355\u4f4d\u50cf\u7d20",
+        "current_left": "\u73b0\u884c\u5de6\u9875\u9875\u5185\u5750\u6807 = \u539f\u56fe\u5750\u6807\uff08x \u2208 [0, 490]\uff09",
+        "current_right": "\u73b0\u884c\u53f3\u9875\u9875\u5185\u5750\u6807\uff1ax_page = x_original - 490\uff08\u539f\u56fe x \u2208 [490, 1000]\uff09",
+        "seam_x": 490
+    },
+    "pages": {
+        "left": {
+            "side": "left",
+            "side_cn": "\u5de6\u9875",
+            "served_by": "rescan_callback_whole_page_replacement",
+            "status": "rescanned_empty",
+            "whole_page_replaced": true,
+            "rescan_received": true,
+            "crop_version": "cv-empty-1205185254-667",
+            "crop_seam_x": 490,
+            "received_at": "2026-12-05T18:52:55.522404+00:00",
+            "state_version": 22,
+            "text": "",
+            "box_count": 0,
+            "boxes": []
+        },
+        "right": {
+            "side": "right",
+            "side_cn": "\u53f3\u9875",
+            "served_by": "none",
+            "status": "no_available_boxes",
+            "whole_page_replaced": false,
+            "rescan_received": false,
+            "crop_version": null,
+            "contributing_crop_versions": [],
+            "legacy_full_texts": [],
+            "text": "",
+            "box_count": 0,
+            "boxes": []
+        }
+    },
+    "rescan_coverage": {
+        "left": true,
+        "right": false,
+        "both": false,
+        "missing_sides": [
+            "right"
+        ]
+    },
+    "pending_reocr": [],
+    "cross_seam_old_box_count": 0,
+    "cross_seam_boxes_all": [],
+    "reocr_status": "waiting_for_rescan",
+    "message": "\u5b58\u5728\u8de8\u8d8a\u73b0\u884c\u9875\u7f1d\u7684\u521d\u6b21\u8bc6\u522b\u65e7\u6846\uff0c\u5df2\u5355\u5217\u5f85\u91cd\u8bc6\u522b\uff1b\u5c1a\u7f3a \u53f3\u9875 \u7684\u590d\u626b\u7ed3\u679c\uff0c\u4e24\u9875\u590d\u626b\u5230\u9f50\u540e\u961f\u5217\u6e05\u7a7a\u3002"
+}
+  ✅ 状态码符合期望 200
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/crop-versions'
+  body: {
+  "crop_version": "cv-rescan-right-1205185254-667", "image_id": "demo-curl-1205185254-667",
+  "seam_x": 1180, "kind": "rescan"
+}
+  --- HTTP 201(期望 201) ---
+{
+    "crop_version": {
+        "crop_version": "cv-rescan-right-1205185254-667",
+        "image_id": "demo-curl-1205185254-667",
+        "seam_x": 1180,
+        "kind": "rescan",
+        "label": null,
+        "created_at": "2026-12-05T18:52:55.703590+00:00"
+    },
+    "created": true
+}
+  ✅ 状态码符合期望 201
+
+======================================================================
+$ curl -X POST 'http://127.0.0.1:8000/api/ocr-results'
+  body: {
+  "crop_version": "cv-rescan-right-1205185254-667", "side": "right",
+  "text": "复扫·右页整版文字（按新缝1180重新裁切识别）",
+  "boxes": [
+    {"seq": 0, "text": "新右页标题", "x1": 40, "y1": 100, "x2": 900, "y2": 170}
+  ]
+}
+  --- HTTP 201(期望 201) ---
+{
+    "ocr_page_id": 10,
+    "image_id": "demo-curl-1205185254-667",
+    "crop_version": "cv-rescan-right-1205185254-667",
+    "side": "right",
+    "crop_seam_x": 1180,
+    "text_length": 24,
+    "box_count": 1,
+    "replaced_existing_page": false,
+    "state_version": 24,
+    "received_at": "2026-12-05T18:52:55.796387+00:00",
+    "message": "\u6574\u9875 OCR \u7ed3\u679c\u5df2\u7559\u5b58\uff08SQLite \u4e8b\u52a1\u63d0\u4ea4\uff09"
+}
+  ✅ 状态码符合期望 201
+
+======================================================================
+$ curl -X GET 'http://127.0.0.1:8000/api/images/demo-curl-1205185254-667/current-pages'
+  --- HTTP 200(期望 200) ---
+{
+    "image_id": "demo-curl-1205185254-667",
+    "state_version": 24,
+    "snapshot_at": "2026-12-05T18:52:55.946977+00:00",
+    "image": {
+        "image_id": "demo-curl-1205185254-667",
+        "title": "1932-05-01 \u5bf9\u5f00\u65e7\u62a5(curl\u6f14\u793a)",
+        "width": 2400,
+        "height": 1800,
+        "initial_seam_x": 1200,
+        "seam_x": 1180,
+        "seam_changed": true,
+        "seam_change": {
+            "image_id": "demo-curl-1205185254-667",
+            "from_seam_x": 1200,
+            "to_seam_x": 1180,
+            "reason": "\u6863\u6848\u5458\u590d\u6838\u5bf9\u5f00\u4e2d\u7f1d\uff0c\u539f\u7f1d\u504f\u53f320\u50cf\u7d20",
+            "changed_at": "2026-12-05T18:52:54.546701+00:00"
+        },
+        "created_at": "2026-12-05T18:52:54.260197+00:00",
+        "updated_at": "2026-12-05T18:52:54.546701+00:00"
+    },
+    "coordinate_frames": {
+        "original": "\u539f\u56fe\u5750\u6807\uff1a\u539f\u70b9\u5de6\u4e0a\u89d2\uff0cx \u5411\u53f3\u3001y \u5411\u4e0b\uff0c\u5355\u4f4d\u50cf\u7d20",
+        "current_left": "\u73b0\u884c\u5de6\u9875\u9875\u5185\u5750\u6807 = \u539f\u56fe\u5750\u6807\uff08x \u2208 [0, 1180]\uff09",
+        "current_right": "\u73b0\u884c\u53f3\u9875\u9875\u5185\u5750\u6807\uff1ax_page = x_original - 1180\uff08\u539f\u56fe x \u2208 [1180, 2400]\uff09",
+        "seam_x": 1180
+    },
+    "pages": {
+        "left": {
+            "side": "left",
+            "side_cn": "\u5de6\u9875",
+            "served_by": "rescan_callback_whole_page_replacement",
+            "status": "rescanned",
+            "whole_page_replaced": true,
+            "rescan_received": true,
+            "crop_version": "cv-rescan-left-1205185254-667",
+            "crop_seam_x": 1180,
+            "received_at": "2026-12-05T18:52:54.888118+00:00",
+            "state_version": 18,
+            "text": "\u590d\u626b\u00b7\u5de6\u9875\u6574\u7248\u6587\u5b57\uff08\u6309\u65b0\u7f1d1180\u91cd\u65b0\u88c1\u5207\u8bc6\u522b\uff09\n\u65b0\u5de6\u9875\u6807\u9898",
+            "box_count": 2,
+            "boxes": [
+                {
+                    "seq": 0,
+                    "text": "\u65b0\u5de6\u9875\u6807\u9898",
+                    "x1": 80,
+                    "y1": 120,
+                    "x2": 600,
+                    "y2": 190,
+                    "frame": "current_page_local",
+                    "restored_original_box": {
+                        "x1": 80,
+                        "y1": 120,
+                        "x2": 600,
+                        "y2": 190
+                    },
+                    "provenance": {
+                        "origin": "rescan_callback",
+                        "crop_version": "cv-rescan-left-1205185254-667",
+                        "source_side": "left",
+                        "crop_seam_x": 1180,
+                        "ocr_page_id": 7,
+                        "source_seq": 0
+                    }
+                },
+                {
+                    "seq": 1,
+                    "text": "\u65b0\u5de6\u9875\u6b63\u6587",
+                    "x1": 80,
+                    "y1": 220,
+                    "x2": 1100,
+                    "y2": 400,
+                    "frame": "current_page_local",
+                    "restored_original_box": {
+                        "x1": 80,
+                        "y1": 220,
+                        "x2": 1100,
+                        "y2": 400
+                    },
+                    "provenance": {
+                        "origin": "rescan_callback",
+                        "crop_version": "cv-rescan-left-1205185254-667",
+                        "source_side": "left",
+                        "crop_seam_x": 1180,
+                        "ocr_page_id": 7,
+                        "source_seq": 1
+                    }
+                }
+            ]
+        },
+        "right": {
+            "side": "right",
+            "side_cn": "\u53f3\u9875",
+            "served_by": "rescan_callback_whole_page_replacement",
+            "status": "rescanned",
+            "whole_page_replaced": true,
+            "rescan_received": true,
+            "crop_version": "cv-rescan-right-1205185254-667",
+            "crop_seam_x": 1180,
+            "received_at": "2026-12-05T18:52:55.796387+00:00",
+            "state_version": 24,
+            "text": "\u590d\u626b\u00b7\u53f3\u9875\u6574\u7248\u6587\u5b57\uff08\u6309\u65b0\u7f1d1180\u91cd\u65b0\u88c1\u5207\u8bc6\u522b\uff09",
+            "box_count": 1,
+            "boxes": [
+                {
+                    "seq": 0,
+                    "text": "\u65b0\u53f3\u9875\u6807\u9898",
+                    "x1": 40,
+                    "y1": 100,
+                    "x2": 900,
+                    "y2": 170,
+                    "frame": "current_page_local",
+                    "restored_original_box": {
+                        "x1": 1220,
+                        "y1": 100,
+                        "x2": 2080,
+                        "y2": 170
+                    },
+                    "provenance": {
+                        "origin": "rescan_callback",
+                        "crop_version": "cv-rescan-right-1205185254-667",
+                        "source_side": "right",
+                        "crop_seam_x": 1180,
+                        "ocr_page_id": 10,
+                        "source_seq": 0
+                    }
+                }
+            ]
+        }
+    },
+    "rescan_coverage": {
+        "left": true,
+        "right": true,
+        "both": true,
+        "missing_sides": []
+    },
+    "pending_reocr": [],
+    "cross_seam_old_box_count": 1,
+    "cross_seam_boxes_all": [
+        {
+            "reason": "box_crosses_current_seam",
+            "current_seam_x": 1180,
+            "text": "\u8de8\u7f1d\u6807\u9898",
+            "restored_original_box": {
+                "x1": 1160,
+                "y1": 500,
+                "x2": 1200,
+                "y2": 560
+            },
+            "source_page_local_box": {
+                "x1": 1160,
+                "y1": 500,
+                "x2": 1200,
+                "y2": 560
+            },
+            "source": {
+                "crop_version": "cv-init-1205185254-667",
+                "source_side": "left",
+                "crop_seam_x": 1200,
+                "crop_kind": "initial",
+                "ocr_page_id": 6,
+                "received_at": "2026-12-05T18:52:54.456052+00:00"
+            }
+        }
+    ],
+    "reocr_status": "resolved",
+    "message": "\u5de6\u53f3\u4e24\u9875\u5747\u5df2\u6536\u5230\u590d\u626b\u7ed3\u679c\uff0c\u73b0\u884c\u4e24\u9875\u5df2\u6309\u590d\u626b\u6574\u9875\u66ff\u6362\uff1b\u8de8\u7f1d\u65e7\u6846\u4e0d\u518d\u5355\u5217\u5f85\u8bc6\u522b\u3002"
+}
+  ✅ 状态码符合期望 200
+
+######################################################################
+# 演示请求序列完成：所有状态码符合预期 ✅
+# Swagger 文档: http://127.0.0.1:8000/docs
+# 本次主图查询: http://127.0.0.1:8000/api/images/demo-curl-1205185254-667/current-pages
+######################################################################

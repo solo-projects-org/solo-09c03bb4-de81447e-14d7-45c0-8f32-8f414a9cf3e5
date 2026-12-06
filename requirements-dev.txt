@@ -1,0 +1,7 @@
+# 运行服务所需
+-r requirements.txt
+
+# 本地自测额外依赖（FastAPI TestClient 基于 httpx）
+pytest==8.3.4
+httpx==0.28.1
+PyYAML>=6.0

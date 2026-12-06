@@ -1,0 +1,209 @@
+{
+  "image_id": "inspect-185002",
+  "state_version": 31,
+  "snapshot_at": "2026-12-05T18:50:03.071029+00:00",
+  "image": {
+    "image_id": "inspect-185002",
+    "title": null,
+    "width": 2400,
+    "height": 1800,
+    "initial_seam_x": 1200,
+    "seam_x": 1180,
+    "seam_changed": true,
+    "seam_change": {
+      "image_id": "inspect-185002",
+      "from_seam_x": 1200,
+      "to_seam_x": 1180,
+      "reason": "复核",
+      "changed_at": "2026-12-05T18:50:03.048113+00:00"
+    },
+    "created_at": "2026-12-05T18:50:02.992689+00:00",
+    "updated_at": "2026-12-05T18:50:03.048113+00:00"
+  },
+  "coordinate_frames": {
+    "original": "原图坐标：原点左上角，x 向右、y 向下，单位像素",
+    "current_left": "现行左页页内坐标 = 原图坐标（x ∈ [0, 1180]）",
+    "current_right": "现行右页页内坐标：x_page = x_original - 1180（原图 x ∈ [1180, 2400]）",
+    "seam_x": 1180
+  },
+  "pages": {
+    "left": {
+      "side": "left",
+      "side_cn": "左页",
+      "served_by": "rescan_callback_whole_page_replacement",
+      "status": "rescanned",
+      "whole_page_replaced": true,
+      "rescan_received": true,
+      "crop_version": "cvl-185002",
+      "crop_seam_x": 1180,
+      "received_at": "2026-12-05T18:50:03.059046+00:00",
+      "state_version": 30,
+      "text": "复扫左页",
+      "box_count": 1,
+      "boxes": [
+        {
+          "seq": 0,
+          "text": "新左页标题",
+          "x1": 80,
+          "y1": 120,
+          "x2": 600,
+          "y2": 190,
+          "frame": "current_page_local",
+          "restored_original_box": {
+            "x1": 80,
+            "y1": 120,
+            "x2": 600,
+            "y2": 190
+          },
+          "provenance": {
+            "origin": "rescan_callback",
+            "crop_version": "cvl-185002",
+            "source_side": "left",
+            "crop_seam_x": 1180,
+            "ocr_page_id": 12,
+            "source_seq": 0
+          }
+        }
+      ]
+    },
+    "right": {
+      "side": "right",
+      "side_cn": "右页",
+      "served_by": "remapped_initial_boxes",
+      "status": "initial_remapped",
+      "whole_page_replaced": false,
+      "rescan_received": false,
+      "crop_version": null,
+      "contributing_crop_versions": [
+        "cv0-185002"
+      ],
+      "legacy_full_texts": [
+        {
+          "crop_version": "cv0-185002",
+          "side": "right",
+          "text": "迟到右页"
+        },
+        {
+          "crop_version": "cv0-185002",
+          "side": "left",
+          "text": "初次左页"
+        }
+      ],
+      "text": "右页正文\n缝右窄栏",
+      "box_count": 2,
+      "boxes": [
+        {
+          "seq": 0,
+          "text": "右页正文",
+          "x1": 70,
+          "y1": 300,
+          "x2": 320,
+          "y2": 360,
+          "frame": "current_page_local",
+          "restored_original_box": {
+            "x1": 1250,
+            "y1": 300,
+            "x2": 1500,
+            "y2": 360
+          },
+          "provenance": {
+            "origin": "initial_ocr",
+            "crop_version": "cv0-185002",
+            "source_side": "right",
+            "crop_seam_x": 1200,
+            "ocr_page_id": 13,
+            "source_seq": 0
+          }
+        },
+        {
+          "seq": 1,
+          "text": "缝右窄栏",
+          "x1": 5,
+          "y1": 700,
+          "x2": 18,
+          "y2": 740,
+          "frame": "current_page_local",
+          "restored_original_box": {
+            "x1": 1185,
+            "y1": 700,
+            "x2": 1198,
+            "y2": 740
+          },
+          "provenance": {
+            "origin": "initial_ocr",
+            "crop_version": "cv0-185002",
+            "source_side": "left",
+            "crop_seam_x": 1200,
+            "ocr_page_id": 11,
+            "source_seq": 2
+          }
+        }
+      ]
+    }
+  },
+  "rescan_coverage": {
+    "left": true,
+    "right": false,
+    "both": false,
+    "missing_sides": [
+      "right"
+    ]
+  },
+  "pending_reocr": [
+    {
+      "reason": "box_crosses_current_seam",
+      "current_seam_x": 1180,
+      "text": "跨缝标题",
+      "restored_original_box": {
+        "x1": 1160,
+        "y1": 500,
+        "x2": 1200,
+        "y2": 560
+      },
+      "source_page_local_box": {
+        "x1": 1160,
+        "y1": 500,
+        "x2": 1200,
+        "y2": 560
+      },
+      "source": {
+        "crop_version": "cv0-185002",
+        "source_side": "left",
+        "crop_seam_x": 1200,
+        "crop_kind": "initial",
+        "ocr_page_id": 11,
+        "received_at": "2026-12-05T18:50:03.041082+00:00"
+      }
+    }
+  ],
+  "cross_seam_old_box_count": 1,
+  "cross_seam_boxes_all": [
+    {
+      "reason": "box_crosses_current_seam",
+      "current_seam_x": 1180,
+      "text": "跨缝标题",
+      "restored_original_box": {
+        "x1": 1160,
+        "y1": 500,
+        "x2": 1200,
+        "y2": 560
+      },
+      "source_page_local_box": {
+        "x1": 1160,
+        "y1": 500,
+        "x2": 1200,
+        "y2": 560
+      },
+      "source": {
+        "crop_version": "cv0-185002",
+        "source_side": "left",
+        "crop_seam_x": 1200,
+        "crop_kind": "initial",
+        "ocr_page_id": 11,
+        "received_at": "2026-12-05T18:50:03.041082+00:00"
+      }
+    }
+  ],
+  "reocr_status": "waiting_for_rescan",
+  "message": "存在跨越现行页缝的初次识别旧框，已单列待重识别；尚缺 右页 的复扫结果，两页复扫到齐后队列清空。"
+}

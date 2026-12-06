@@ -1,0 +1,47 @@
+# 对开旧报页缝服务 · Docker Compose
+#
+# 启动服务：
+#   docker compose up --build -d
+#   （可选）运行自带演示：docker compose --profile demo up --build demo
+# 查看日志：docker compose logs -f api
+# 停止：    docker compose down
+# 清空数据卷：docker compose down -v
+services:
+  api:
+    build: .
+    image: newspaper-seam-api:latest
+    container_name: newspaper-seam-api
+    environment:
+      DB_PATH: /data/newspaper.db
+      TZ: UTC
+    ports:
+      - "8000:8000"
+    volumes:
+      - newspaper-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; r=urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2); raise SystemExit(0 if r.status == 200 else 1)"
+      interval: 5s
+      timeout: 3s
+      start_period: 5s
+      retries: 12
+
+  # 可选演示容器：运行 scripts/demo.py（仅标准库），跑完即退出。
+  # 用法：docker compose --profile demo up --build demo
+  demo:
+    build: .
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      BASE_URL: http://api:8000
+    command: ["python", "scripts/demo.py"]
+    profiles: ["demo"]
+    restart: "no"
+
+volumes:
+  newspaper-data:

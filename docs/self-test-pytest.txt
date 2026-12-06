@@ -1,0 +1,33 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.2, pytest-8.3.4, pluggy-1.7.0 -- /tmp/venv/bin/python
+cachedir: .pytest_cache
+rootdir: /workspace
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 16 items
+
+tests/test_api_rules.py::test_health_and_root PASSED                     [  6%]
+tests/test_api_rules.py::test_image_registration_conflict_and_range PASSED [ 12%]
+tests/test_api_rules.py::test_seam_change_rules PASSED                   [ 18%]
+tests/test_api_rules.py::test_box_shape_validation PASSED                [ 25%]
+tests/test_api_rules.py::test_ocr_requires_geometry_for_unknown_crop PASSED [ 31%]
+tests/test_api_rules.py::test_box_out_of_crop_rejected PASSED            [ 37%]
+tests/test_api_rules.py::test_same_crop_side_redelivery_replaces PASSED  [ 43%]
+tests/test_api_rules.py::test_write_failure_still_serves_committed_data PASSED [ 50%]
+tests/test_api_rules.py::test_write_transaction_rolls_back_on_error PASSED [ 56%]
+tests/test_api_rules.py::test_concurrent_ingest_and_query PASSED         [ 62%]
+tests/test_api_rules.py::test_coordinate_boundary_semantics PASSED       [ 68%]
+tests/test_core_flow.py::test_full_seam_change_rescan_late_old_and_pending_queue PASSED [ 75%]
+tests/test_core_flow.py::test_empty_rescan_alone_marks_coverage PASSED   [ 81%]
+tests/test_delivery_artifacts.py::test_dockerfile_uses_fastapi_and_healthcheck PASSED [ 87%]
+tests/test_delivery_artifacts.py::test_compose_services_and_demo_profile PASSED [ 93%]
+tests/test_delivery_artifacts.py::test_demo_scripts_cover_required_requests PASSED [100%]
+
+=============================== warnings summary ===============================
+../tmp/venv/lib/python3.11/site-packages/starlette/testclient.py:40
+  /tmp/venv/lib/python3.11/site-packages/starlette/testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 16 passed, 1 warning in 0.98s =========================

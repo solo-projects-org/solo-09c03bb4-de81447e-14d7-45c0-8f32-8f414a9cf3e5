@@ -1,0 +1,862 @@
+==============================================================================
+对开旧报页缝服务演示  BASE_URL=http://127.0.0.1:8000  RUN_ID=1205185250-664
+==============================================================================
+
+── $ GET /healthz
+   HTTP 200 响应:
+{
+  "status": "ok",
+  "service": "newspaper-seam-ocr",
+  "version": "1.0.0"
+}
+    ✅ GET /healthz 期望 HTTP 200，实际 200
+
+── $ POST /api/images
+   请求体: {"image_id": "demo-spread-1205185250-664", "width": 2400, "height": 1800, "seam_x": 1200, "title": "1932-05-01 对开旧报（演示）"}
+   HTTP 201 响应:
+{
+  "image_id": "demo-spread-1205185250-664",
+  "width": 2400,
+  "height": 1800,
+  "initial_seam_x": 1200,
+  "seam_x": 1200,
+  "title": "1932-05-01 对开旧报（演示）",
+  "created_at": "2026-12-05T18:52:50.101861+00:00",
+  "updated_at": "2026-12-05T18:52:50.101861+00:00",
+  "seam_change_count": 0,
+  "seam_changed": false,
+  "state_version": 1,
+  "message": "原图尺寸与初始竖直页缝已登记"
+}
+    ✅ POST /api/images 期望 HTTP 201，实际 201
+
+── $ POST /api/crop-versions
+   请求体: {"crop_version": "cv-init-1205185250-664", "image_id": "demo-spread-1205185250-664", "seam_x": 1200, "kind": "initial", "label": "档案员改缝前的初次裁页版"}
+   HTTP 201 响应:
+{
+  "crop_version": {
+    "crop_version": "cv-init-1205185250-664",
+    "image_id": "demo-spread-1205185250-664",
+    "seam_x": 1200,
+    "kind": "initial",
+    "label": "档案员改缝前的初次裁页版",
+    "created_at": "2026-12-05T18:52:50.109399+00:00"
+  },
+  "created": true
+}
+    ✅ POST /api/crop-versions 期望 HTTP 201，实际 201
+
+── $ POST /api/ocr-results
+   请求体: {"crop_version": "cv-init-1205185250-664", "side": "left", "text": "初次OCR·左页整版文字（旧缝 1200 裁切）", "boxes": [{"text": "左栏头条", "x1": 100, "y1": 200, "x2": 420, "y2": 260, "seq": 0}, {"text": "跨缝标题", "x1": 1160, "y1": 500, "x2": 1200, "y2": 560, "seq": 1}, {"text": "缝右窄栏", "x1": 1185, "y1": 700, "x2": 1198, "y2": 740, "seq": 2}]}
+   HTTP 201 响应:
+{
+  "ocr_page_id": 1,
+  "image_id": "demo-spread-1205185250-664",
+  "crop_version": "cv-init-1205185250-664",
+  "side": "left",
+  "crop_seam_x": 1200,
+  "text_length": 24,
+  "box_count": 3,
+  "replaced_existing_page": false,
+  "state_version": 3,
+  "received_at": "2026-12-05T18:52:50.116068+00:00",
+  "message": "整页 OCR 结果已留存（SQLite 事务提交）"
+}
+    ✅ POST /api/ocr-results 期望 HTTP 201，实际 201
+
+【阶段 3】档案员把竖直页缝从 1200 改到 1180（向左修正 20px）
+
+── $ POST /api/images/demo-spread-1205185250-664/seam
+   请求体: {"seam_x": 1180, "reason": "档案员复核对开中缝，原缝偏右 20 像素"}
+   HTTP 200 响应:
+{
+  "image": {
+    "image_id": "demo-spread-1205185250-664",
+    "width": 2400,
+    "height": 1800,
+    "initial_seam_x": 1200,
+    "seam_x": 1180,
+    "title": "1932-05-01 对开旧报（演示）",
+    "created_at": "2026-12-05T18:52:50.101861+00:00",
+    "updated_at": "2026-12-05T18:52:50.122642+00:00",
+    "seam_change_count": 1,
+    "seam_changed": true
+  },
+  "seam_change": {
+    "image_id": "demo-spread-1205185250-664",
+    "from_seam_x": 1200,
+    "to_seam_x": 1180,
+    "reason": "档案员复核对开中缝，原缝偏右 20 像素",
+    "changed_at": "2026-12-05T18:52:50.122642+00:00"
+  },
+  "state_version": 4,
+  "message": "页缝已修改（该图的一次改缝额度已用）"
+}
+    ✅ POST /api/images/demo-spread-1205185250-664/seam 期望 HTTP 200，实际 200
+    ✅ 改缝记录 from=1200
+    ✅ 改缝记录 to=1180
+
+── $ POST /api/images/demo-spread-1205185250-664/seam
+   请求体: {"seam_x": 1190}
+   HTTP 409 响应:
+{
+  "error": {
+    "code": "SEAM_CHANGE_ALREADY_USED",
+    "message": "原图 demo-spread-1205185250-664 已经改过一次页缝（每张图仅可改缝一次），现行缝位为 1180",
+    "details": {}
+  }
+}
+    ✅ POST /api/images/demo-spread-1205185250-664/seam 期望 HTTP 409，实际 409
+    ✅ 第二次改缝返回 409 且错误码正确
+
+【阶段 4】复扫回传：仅左页收到新缝裁版的整页复扫结果
+
+── $ POST /api/crop-versions
+   请求体: {"crop_version": "cv-rescan-left-1205185250-664", "image_id": "demo-spread-1205185250-664", "seam_x": 1180, "kind": "rescan"}
+   HTTP 201 响应:
+{
+  "crop_version": {
+    "crop_version": "cv-rescan-left-1205185250-664",
+    "image_id": "demo-spread-1205185250-664",
+    "seam_x": 1180,
+    "kind": "rescan",
+    "label": null,
+    "created_at": "2026-12-05T18:52:50.130099+00:00"
+  },
+  "created": true
+}
+    ✅ POST /api/crop-versions 期望 HTTP 201，实际 201
+
+── $ POST /api/ocr-results
+   请求体: {"crop_version": "cv-rescan-left-1205185250-664", "side": "left", "text": "复扫·左页整版文字（按新缝 1180 重新裁切识别）\n新左页标题", "boxes": [{"text": "新左页标题", "x1": 80, "y1": 120, "x2": 600, "y2": 190, "seq": 0}, {"text": "新左页正文", "x1": 80, "y1": 220, "x2": 1100, "y2": 400, "seq": 1}]}
+   HTTP 201 响应:
+{
+  "ocr_page_id": 2,
+  "image_id": "demo-spread-1205185250-664",
+  "crop_version": "cv-rescan-left-1205185250-664",
+  "side": "left",
+  "crop_seam_x": 1180,
+  "text_length": 32,
+  "box_count": 2,
+  "replaced_existing_page": false,
+  "state_version": 6,
+  "received_at": "2026-12-05T18:52:50.174772+00:00",
+  "message": "整页 OCR 结果已留存（SQLite 事务提交）"
+}
+    ✅ POST /api/ocr-results 期望 HTTP 201，实际 201
+    ✅ 左页复扫留存 2 个框
+
+【阶段 5】迟到的旧结果：初次裁版 cv-init 的右页 OCR 晚到
+
+── $ POST /api/ocr-results
+   请求体: {"crop_version": "cv-init-1205185250-664", "side": "right", "text": "初次OCR·右页整版文字（迟到回传）", "boxes": [{"text": "右页正文", "x1": 50, "y1": 300, "x2": 300, "y2": 360, "seq": 0}]}
+   HTTP 201 响应:
+{
+  "ocr_page_id": 3,
+  "image_id": "demo-spread-1205185250-664",
+  "crop_version": "cv-init-1205185250-664",
+  "side": "right",
+  "crop_seam_x": 1200,
+  "text_length": 18,
+  "box_count": 1,
+  "replaced_existing_page": false,
+  "state_version": 7,
+  "received_at": "2026-12-05T18:52:50.180356+00:00",
+  "message": "整页 OCR 结果已留存（SQLite 事务提交）"
+}
+    ✅ POST /api/ocr-results 期望 HTTP 201，实际 201
+    ✅ 迟到旧右页已按旧缝几何留存
+
+【阶段 6】查询现行两页 GET /api/images/{id}/current-pages
+
+── $ GET /api/images/demo-spread-1205185250-664/current-pages
+   HTTP 200 响应:
+{
+  "image_id": "demo-spread-1205185250-664",
+  "state_version": 7,
+  "snapshot_at": "2026-12-05T18:52:50.186742+00:00",
+  "image": {
+    "image_id": "demo-spread-1205185250-664",
+    "title": "1932-05-01 对开旧报（演示）",
+    "width": 2400,
+    "height": 1800,
+    "initial_seam_x": 1200,
+    "seam_x": 1180,
+    "seam_changed": true,
+    "seam_change": {
+      "image_id": "demo-spread-1205185250-664",
+      "from_seam_x": 1200,
+      "to_seam_x": 1180,
+      "reason": "档案员复核对开中缝，原缝偏右 20 像素",
+      "changed_at": "2026-12-05T18:52:50.122642+00:00"
+    },
+    "created_at": "2026-12-05T18:52:50.101861+00:00",
+    "updated_at": "2026-12-05T18:52:50.122642+00:00"
+  },
+  "coordinate_frames": {
+    "original": "原图坐标：原点左上角，x 向右、y 向下，单位像素",
+    "current_left": "现行左页页内坐标 = 原图坐标（x ∈ [0, 1180]）",
+    "current_right": "现行右页页内坐标：x_page = x_original - 1180（原图 x ∈ [1180, 2400]）",
+    "seam_x": 1180
+  },
+  "pages": {
+    "left": {
+      "side": "left",
+      "side_cn": "左页",
+      "served_by": "rescan_callback_whole_page_replacement",
+      "status": "rescanned",
+      "whole_page_replaced": true,
+      "rescan_received": true,
+      "crop_version": "cv-rescan-left-1205185250-664",
+      "crop_seam_x": 1180,
+      "received_at": "2026-12-05T18:52:50.174772+00:00",
+      "state_version": 6,
+      "text": "复扫·左页整版文字（按新缝 1180 重新裁切识别）\n新左页标题",
+      "box_count": 2,
+      "boxes": [
+        {
+          "seq": 0,
+          "text": "新左页标题",
+          "x1": 80,
+          "y1": 120,
+          "x2": 600,
+          "y2": 190,
+          "frame": "current_page_local",
+          "restored_original_box": {
+            "x1": 80,
+            "y1": 120,
+            "x2": 600,
+            "y2": 190
+          },
+          "provenance": {
+            "origin": "rescan_callback",
+            "crop_version": "cv-rescan-left-1205185250-664",
+            "source_side": "left",
+            "crop_seam_x": 1180,
+            "ocr_page_id": 2,
+            "source_seq": 0
+          }
+        },
+        {
+          "seq": 1,
+          "text": "新左页正文",
+          "x1": 80,
+          "y1": 220,
+          "x2": 1100,
+          "y2": 400,
+          "frame": "current_page_local",
+          "restored_original_box": {
+            "x1": 80,
+            "y1": 220,
+            "x2": 1100,
+            "y2": 400
+          },
+          "provenance": {
+            "origin": "rescan_callback",
+            "crop_version": "cv-rescan-left-1205185250-664",
+            "source_side": "left",
+            "crop_seam_x": 1180,
+            "ocr_page_id": 2,
+            "source_seq": 1
+          }
+        }
+      ]
+    },
+    "right": {
+      "side": "right",
+      "side_cn": "右页",
+      "served_by": "remapped_initial_boxes",
+      "status": "initial_remapped",
+      "whole_page_replaced": false,
+      "rescan_received": false,
+      "crop_version": null,
+      "contributing_crop_versions": [
+        "cv-init-1205185250-664"
+      ],
+      "legacy_full_texts": [
+        {
+          "crop_version": "cv-init-1205185250-664",
+          "side": "right",
+          "text": "初次OCR·右页整版文字（迟到回传）"
+        },
+        {
+          "crop_version": "cv-init-1205185250-664",
+          "side": "left",
+          "text": "初次OCR·左页整版文字（旧缝 1200 裁切）"
+        }
+      ],
+      "text": "右页正文\n缝右窄栏",
+      "box_count": 2,
+      "boxes": [
+        {
+          "seq": 0,
+          "text": "右页正文",
+          "x1": 70,
+          "y1": 300,
+          "x2": 320,
+          "y2": 360,
+          "frame": "current_page_local",
+          "restored_original_box": {
+            "x1": 1250,
+            "y1": 300,
+            "x2": 1500,
+            "y2": 360
+          },
+          "provenance": {
+            "origin": "initial_ocr",
+            "crop_version": "cv-init-1205185250-664",
+            "source_side": "right",
+            "crop_seam_x": 1200,
+            "ocr_page_id": 3,
+            "source_seq": 0
+          }
+        },
+        {
+          "seq": 1,
+          "text": "缝右窄栏",
+          "x1": 5,
+          "y1": 700,
+          "x2": 18,
+ 
+   ...(截断)
+    ✅ GET /api/images/demo-spread-1205185250-664/current-pages 期望 HTTP 200，实际 200
+    ✅ 现行缝 = 1180
+    ✅ 复扫覆盖：仅左页到齐
+    ✅ 左页状态 = rescanned（复扫整页替换）
+    ✅ 左页标记整页替换
+    ✅ 左页取自复扫裁版
+    ✅ 左页框完全来自复扫，初次框未混入
+    ✅ 初次左页旧框已被整页替换掉
+    ✅ 复扫框坐标保持现行左页页内坐标
+    ✅ 右页状态 = initial_remapped（沿用初次框）
+    ✅ 右页尚未收到复扫
+    ✅ 迟到旧右框换算：页内(50..300)+旧缝1200还原→原图(1250..1500)−新缝1180=(70..320)
+    ✅ 该框还原后的原图坐标正确
+    ✅ 旧左页窄条框按现行缝归到右页：1185−1180=5、1198−1180=18
+    ✅ 窄条框来源是旧左页（跨页归页证据）
+    ✅ 右页框按阅读顺序排列
+    ✅ 待重识别状态 = waiting_for_rescan
+    ✅ 跨缝旧框计数 = 1
+    ✅ pending_reocr 单列了跨缝旧框『跨缝标题』
+    ✅ 跨缝框以原图坐标单列
+    ✅ 跨缝框保留裁版来源
+
+── $ GET /api/images/demo-spread-1205185250-664/current-pages
+   HTTP 200 响应:
+{
+  "image_id": "demo-spread-1205185250-664",
+  "state_version": 7,
+  "snapshot_at": "2026-12-05T18:52:50.190488+00:00",
+  "image": {
+    "image_id": "demo-spread-1205185250-664",
+    "title": "1932-05-01 对开旧报（演示）",
+    "width": 2400,
+    "height": 1800,
+    "initial_seam_x": 1200,
+    "seam_x": 1180,
+    "seam_changed": true,
+    "seam_change": {
+      "image_id": "demo-spread-1205185250-664",
+      "from_seam_x": 1200,
+      "to_seam_x": 1180,
+      "reason": "档案员复核对开中缝，原缝偏右 20 像素",
+      "changed_at": "2026-12-05T18:52:50.122642+00:00"
+    },
+    "created_at": "2026-12-05T18:52:50.101861+00:00",
+    "updated_at": "2026-12-05T18:52:50.122642+00:00"
+  },
+  "coordinate_frames": {
+    "original": "原图坐标：原点左上角，x 向右、y 向下，单位像素",
+    "current_left": "现行左页页内坐标 = 原图坐标（x ∈ [0, 1180]）",
+    "current_right": "现行右页页内坐标：x_page = x_original - 1180（原图 x ∈ [1180, 2400]）",
+    "seam_x": 1180
+  },
+  "pages": {
+    "left": {
+      "side": "left",
+      "side_cn": "左页",
+      "served_by": "rescan_callback_whole_page_replacement",
+      "status": "rescanned",
+      "whole_page_replaced": true,
+      "rescan_received": true,
+      "crop_version": "cv-rescan-left-1205185250-664",
+      "crop_seam_x": 1180,
+      "received_at": "2026-12-05T18:52:50.174772+00:00",
+      "state_version": 6,
+      "text": "复扫·左页整版文字（按新缝 1180 重新裁切识别）\n新左页标题",
+      "box_count": 2,
+      "boxes": [
+        {
+          "seq": 0,
+          "text": "新左页标题",
+          "x1": 80,
+          "y1": 120,
+          "x2": 600,
+          "y2": 190,
+          "frame": "current_page_local",
+          "restored_original_box": {
+            "x1": 80,
+            "y1": 120,
+            "x2": 600,
+            "y2": 190
+          },
+          "provenance": {
+            "origin": "rescan_callback",
+            "crop_version": "cv-rescan-left-1205185250-664",
+            "source_side": "left",
+            "crop_seam_x": 1180,
+            "ocr_page_id": 2,
+            "source_seq": 0
+          }
+        },
+        {
+          "seq": 1,
+          "text": "新左页正文",
+          "x1": 80,
+          "y1": 220,
+          "x2": 1100,
+          "y2": 400,
+          "frame": "current_page_local",
+          "restored_original_box": {
+            "x1": 80,
+            "y1": 220,
+            "x2": 1100,
+            "y2": 400
+          },
+          "provenance": {
+            "origin": "rescan_callback",
+            "crop_version": "cv-rescan-left-1205185250-664",
+            "source_side": "left",
+            "crop_seam_x": 1180,
+            "ocr_page_id": 2,
+            "source_seq": 1
+          }
+        }
+      ]
+    },
+    "right": {
+      "side": "right",
+      "side_cn": "右页",
+      "served_by": "remapped_initial_boxes",
+      "status": "initial_remapped",
+      "whole_page_replaced": false,
+      "rescan_received": false,
+      "crop_version": null,
+      "contributing_crop_versions": [
+        "cv-init-1205185250-664"
+      ],
+      "legacy_full_texts": [
+        {
+          "crop_version": "cv-init-1205185250-664",
+          "side": "right",
+          "text": "初次OCR·右页整版文字（迟到回传）"
+        },
+        {
+          "crop_version": "cv-init-1205185250-664",
+          "side": "left",
+          "text": "初次OCR·左页整版文字（旧缝 1200 裁切）"
+        }
+      ],
+      "text": "右页正文\n缝右窄栏",
+      "box_count": 2,
+      "boxes": [
+        {
+          "seq": 0,
+          "text": "右页正文",
+          "x1": 70,
+          "y1": 300,
+          "x2": 320,
+          "y2": 360,
+          "frame": "current_page_local",
+          "restored_original_box": {
+            "x1": 1250,
+            "y1": 300,
+            "x2": 1500,
+            "y2": 360
+          },
+          "provenance": {
+            "origin": "initial_ocr",
+            "crop_version": "cv-init-1205185250-664",
+            "source_side": "right",
+            "crop_seam_x": 1200,
+            "ocr_page_id": 3,
+            "source_seq": 0
+          }
+        },
+        {
+          "seq": 1,
+          "text": "缝右窄栏",
+          "x1": 5,
+          "y1": 700,
+          "x2": 18,
+ 
+   ...(截断)
+    ✅ GET /api/images/demo-spread-1205185250-664/current-pages 期望 HTTP 200，实际 200
+    ✅ 两次查询共用同一已提交状态版本
+
+【阶段 7】附加验证：空结果复扫（text='' 且 boxes=[]）同样标记复扫到齐
+
+── $ POST /api/images
+   请求体: {"image_id": "demo-empty-1205185250-664", "width": 1000, "height": 800, "seam_x": 500}
+   HTTP 201 响应:
+{
+  "image_id": "demo-empty-1205185250-664",
+  "width": 1000,
+  "height": 800,
+  "initial_seam_x": 500,
+  "seam_x": 500,
+  "title": null,
+  "created_at": "2026-12-05T18:52:50.193357+00:00",
+  "updated_at": "2026-12-05T18:52:50.193357+00:00",
+  "seam_change_count": 0,
+  "seam_changed": false,
+  "state_version": 8,
+  "message": "原图尺寸与初始竖直页缝已登记"
+}
+    ✅ POST /api/images 期望 HTTP 201，实际 201
+
+── $ POST /api/images/demo-empty-1205185250-664/seam
+   请求体: {"seam_x": 490}
+   HTTP 200 响应:
+{
+  "image": {
+    "image_id": "demo-empty-1205185250-664",
+    "width": 1000,
+    "height": 800,
+    "initial_seam_x": 500,
+    "seam_x": 490,
+    "title": null,
+    "created_at": "2026-12-05T18:52:50.193357+00:00",
+    "updated_at": "2026-12-05T18:52:50.201647+00:00",
+    "seam_change_count": 1,
+    "seam_changed": true
+  },
+  "seam_change": {
+    "image_id": "demo-empty-1205185250-664",
+    "from_seam_x": 500,
+    "to_seam_x": 490,
+    "reason": null,
+    "changed_at": "2026-12-05T18:52:50.201647+00:00"
+  },
+  "state_version": 9,
+  "message": "页缝已修改（该图的一次改缝额度已用）"
+}
+    ✅ POST /api/images/demo-empty-1205185250-664/seam 期望 HTTP 200，实际 200
+
+── $ POST /api/ocr-results
+   请求体: {"crop_version": "cv-empty-1205185250-664", "side": "left", "text": "", "boxes": [], "image_id": "demo-empty-1205185250-664", "crop_seam_x": 490, "kind": "rescan"}
+   HTTP 201 响应:
+{
+  "ocr_page_id": 4,
+  "image_id": "demo-empty-1205185250-664",
+  "crop_version": "cv-empty-1205185250-664",
+  "side": "left",
+  "crop_seam_x": 490,
+  "text_length": 0,
+  "box_count": 0,
+  "replaced_existing_page": false,
+  "state_version": 10,
+  "received_at": "2026-12-05T18:52:50.206031+00:00",
+  "message": "整页 OCR 结果已留存（SQLite 事务提交）"
+}
+    ✅ POST /api/ocr-results 期望 HTTP 201，实际 201
+
+── $ GET /api/images/demo-empty-1205185250-664/current-pages
+   HTTP 200 响应:
+{
+  "image_id": "demo-empty-1205185250-664",
+  "state_version": 10,
+  "snapshot_at": "2026-12-05T18:52:50.215246+00:00",
+  "image": {
+    "image_id": "demo-empty-1205185250-664",
+    "title": null,
+    "width": 1000,
+    "height": 800,
+    "initial_seam_x": 500,
+    "seam_x": 490,
+    "seam_changed": true,
+    "seam_change": {
+      "image_id": "demo-empty-1205185250-664",
+      "from_seam_x": 500,
+      "to_seam_x": 490,
+      "reason": null,
+      "changed_at": "2026-12-05T18:52:50.201647+00:00"
+    },
+    "created_at": "2026-12-05T18:52:50.193357+00:00",
+    "updated_at": "2026-12-05T18:52:50.201647+00:00"
+  },
+  "coordinate_frames": {
+    "original": "原图坐标：原点左上角，x 向右、y 向下，单位像素",
+    "current_left": "现行左页页内坐标 = 原图坐标（x ∈ [0, 490]）",
+    "current_right": "现行右页页内坐标：x_page = x_original - 490（原图 x ∈ [490, 1000]）",
+    "seam_x": 490
+  },
+  "pages": {
+    "left": {
+      "side": "left",
+      "side_cn": "左页",
+      "served_by": "rescan_callback_whole_page_replacement",
+      "status": "rescanned_empty",
+      "whole_page_replaced": true,
+      "rescan_received": true,
+      "crop_version": "cv-empty-1205185250-664",
+      "crop_seam_x": 490,
+      "received_at": "2026-12-05T18:52:50.206031+00:00",
+      "state_version": 10,
+      "text": "",
+      "box_count": 0,
+      "boxes": []
+    },
+    "right": {
+      "side": "right",
+      "side_cn": "右页",
+      "served_by": "none",
+      "status": "no_available_boxes",
+      "whole_page_replaced": false,
+      "rescan_received": false,
+      "crop_version": null,
+      "contributing_crop_versions": [],
+      "legacy_full_texts": [],
+      "text": "",
+      "box_count": 0,
+      "boxes": []
+    }
+  },
+  "rescan_coverage": {
+    "left": true,
+    "right": false,
+    "both": false,
+    "missing_sides": [
+      "right"
+    ]
+  },
+  "pending_reocr": [],
+  "cross_seam_old_box_count": 0,
+  "cross_seam_boxes_all": [],
+  "reocr_status": "waiting_for_rescan",
+  "message": "存在跨越现行页缝的初次识别旧框，已单列待重识别；尚缺 右页 的复扫结果，两页复扫到齐后队列清空。"
+}
+    ✅ GET /api/images/demo-empty-1205185250-664/current-pages 期望 HTTP 200，实际 200
+    ✅ 空复扫使左页覆盖 = true
+    ✅ 左页状态 = rescanned_empty
+    ✅ 空复扫整页替换为空框
+
+【阶段 8】补齐主图右页复扫，验证两页到齐后跨缝队列清空
+
+── $ POST /api/crop-versions
+   请求体: {"crop_version": "cv-rescan-right-1205185250-664", "image_id": "demo-spread-1205185250-664", "seam_x": 1180, "kind": "rescan"}
+   HTTP 201 响应:
+{
+  "crop_version": {
+    "crop_version": "cv-rescan-right-1205185250-664",
+    "image_id": "demo-spread-1205185250-664",
+    "seam_x": 1180,
+    "kind": "rescan",
+    "label": null,
+    "created_at": "2026-12-05T18:52:50.217857+00:00"
+  },
+  "created": true
+}
+    ✅ POST /api/crop-versions 期望 HTTP 201，实际 201
+
+── $ POST /api/ocr-results
+   请求体: {"crop_version": "cv-rescan-right-1205185250-664", "side": "right", "text": "复扫·右页整版文字（按新缝 1180 重新裁切识别）", "boxes": [{"text": "新右页标题", "x1": 40, "y1": 100, "x2": 900, "y2": 170, "seq": 0}]}
+   HTTP 201 响应:
+{
+  "ocr_page_id": 5,
+  "image_id": "demo-spread-1205185250-664",
+  "crop_version": "cv-rescan-right-1205185250-664",
+  "side": "right",
+  "crop_seam_x": 1180,
+  "text_length": 26,
+  "box_count": 1,
+  "replaced_existing_page": false,
+  "state_version": 12,
+  "received_at": "2026-12-05T18:52:50.260012+00:00",
+  "message": "整页 OCR 结果已留存（SQLite 事务提交）"
+}
+    ✅ POST /api/ocr-results 期望 HTTP 201，实际 201
+
+── $ GET /api/images/demo-spread-1205185250-664/current-pages
+   HTTP 200 响应:
+{
+  "image_id": "demo-spread-1205185250-664",
+  "state_version": 12,
+  "snapshot_at": "2026-12-05T18:52:50.266501+00:00",
+  "image": {
+    "image_id": "demo-spread-1205185250-664",
+    "title": "1932-05-01 对开旧报（演示）",
+    "width": 2400,
+    "height": 1800,
+    "initial_seam_x": 1200,
+    "seam_x": 1180,
+    "seam_changed": true,
+    "seam_change": {
+      "image_id": "demo-spread-1205185250-664",
+      "from_seam_x": 1200,
+      "to_seam_x": 1180,
+      "reason": "档案员复核对开中缝，原缝偏右 20 像素",
+      "changed_at": "2026-12-05T18:52:50.122642+00:00"
+    },
+    "created_at": "2026-12-05T18:52:50.101861+00:00",
+    "updated_at": "2026-12-05T18:52:50.122642+00:00"
+  },
+  "coordinate_frames": {
+    "original": "原图坐标：原点左上角，x 向右、y 向下，单位像素",
+    "current_left": "现行左页页内坐标 = 原图坐标（x ∈ [0, 1180]）",
+    "current_right": "现行右页页内坐标：x_page = x_original - 1180（原图 x ∈ [1180, 2400]）",
+    "seam_x": 1180
+  },
+  "pages": {
+    "left": {
+      "side": "left",
+      "side_cn": "左页",
+      "served_by": "rescan_callback_whole_page_replacement",
+      "status": "rescanned",
+      "whole_page_replaced": true,
+      "rescan_received": true,
+      "crop_version": "cv-rescan-left-1205185250-664",
+      "crop_seam_x": 1180,
+      "received_at": "2026-12-05T18:52:50.174772+00:00",
+      "state_version": 6,
+      "text": "复扫·左页整版文字（按新缝 1180 重新裁切识别）\n新左页标题",
+      "box_count": 2,
+      "boxes": [
+        {
+          "seq": 0,
+          "text": "新左页标题",
+          "x1": 80,
+          "y1": 120,
+          "x2": 600,
+          "y2": 190,
+          "frame": "current_page_local",
+          "restored_original_box": {
+            "x1": 80,
+            "y1": 120,
+            "x2": 600,
+            "y2": 190
+          },
+          "provenance": {
+            "origin": "rescan_callback",
+            "crop_version": "cv-rescan-left-1205185250-664",
+            "source_side": "left",
+            "crop_seam_x": 1180,
+            "ocr_page_id": 2,
+            "source_seq": 0
+          }
+        },
+        {
+          "seq": 1,
+          "text": "新左页正文",
+          "x1": 80,
+          "y1": 220,
+          "x2": 1100,
+          "y2": 400,
+          "frame": "current_page_local",
+          "restored_original_box": {
+            "x1": 80,
+            "y1": 220,
+            "x2": 1100,
+            "y2": 400
+          },
+          "provenance": {
+            "origin": "rescan_callback",
+            "crop_version": "cv-rescan-left-1205185250-664",
+            "source_side": "left",
+            "crop_seam_x": 1180,
+            "ocr_page_id": 2,
+            "source_seq": 1
+          }
+        }
+      ]
+    },
+    "right": {
+      "side": "right",
+      "side_cn": "右页",
+      "served_by": "rescan_callback_whole_page_replacement",
+      "status": "rescanned",
+      "whole_page_replaced": true,
+      "rescan_received": true,
+      "crop_version": "cv-rescan-right-1205185250-664",
+      "crop_seam_x": 1180,
+      "received_at": "2026-12-05T18:52:50.260012+00:00",
+      "state_version": 12,
+      "text": "复扫·右页整版文字（按新缝 1180 重新裁切识别）",
+      "box_count": 1,
+      "boxes": [
+        {
+          "seq": 0,
+          "text": "新右页标题",
+          "x1": 40,
+          "y1": 100,
+          "x2": 900,
+          "y2": 170,
+          "frame": "current_page_local",
+          "restored_original_box": {
+            "x1": 1220,
+            "y1": 100,
+            "x2": 2080,
+            "y2": 170
+          },
+          "provenance": {
+            "origin": "rescan_callback",
+            "crop_version": "cv-rescan-right-1205185250-664",
+            "source_side": "right",
+            "crop_seam_x": 1180,
+            "ocr_page_id": 5,
+            "source_seq": 0
+          }
+        }
+      ]
+    }
+  },
+  "rescan_coverage": {
+    "left": true,
+    "right": true,
+    "both": true,
+    "missing_sides": []
+  },
+  "pending_reocr": [],
+  "cross_seam_old_box_count": 1,
+  "cross_seam_boxes_all": [
+    {
+      "reason": "box_crosses_current_seam",
+      "current_seam_x": 1180,
+      "text": "跨缝标题",
+      "restored_original_box": {
+        "x1": 1160,
+        "y1": 500,
+        "x2": 1200,
+        "y2": 560
+      },
+      "source_page_local_box": {
+        "x1": 1160,
+        "y1": 500,
+        "x2": 1200,
+        "y2": 560
+      },
+      "source": {
+        "crop_version": "cv-init-1205185250-664",
+        "source_side": "left",
+        "crop_seam_x": 1200,
+        "crop_kind": "initial",
+        "ocr_page_id": 1,
+        "received_at": "2026-12-05T18:52:50.116068+00:00"
+      }
+    }
+  ],
+  "reocr_status": "resolved",
+  "message": "左右两页均已收到复扫结果，现行两页已按复扫整页替换；跨缝旧框不再单列待识别。"
+}
+    ✅ GET /api/images/demo-spread-1205185250-664/current-pages 期望 HTTP 200，实际 200
+    ✅ 两页复扫均到齐
+    ✅ 待重识别状态 = resolved
+    ✅ pending_reocr 已清空
+    ✅ 跨缝旧框审计计数仍保留为 1
+    ✅ 右页已由复扫整页替换
+
+==============================================================================
+🎉 演示全部通过：52 项断言成功。
+   演示原图：demo-spread-1205185250-664（可在 http://localhost:8000/docs 查看接口，
+   或 GET /api/images/demo-spread-1205185250-664/current-pages 复查最终状态）
+==============================================================================
